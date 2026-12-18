@@ -1,0 +1,17 @@
+@startuml seq_rollback
+' 순서 그림: opt · note over · 자기 호출 · 여러 줄 이름
+title 온라인 쇼핑몰 — 배포 실패 때 되돌리기 (순서)
+actor "운영자" as OP
+participant "CI 파이프라인" as CI
+participant "서버" as SRV
+participant "주문 API\n/health" as API
+OP -> CI : 1. 새 판 배포 시작
+CI -> SRV : 2. 새 이미지로 교체
+SRV -> SRV : 3. 컨테이너 재시작
+SRV -> API : 4. 상태 확인
+opt 상태 확인 실패
+  CI -> SRV : 5. 직전 이미지로 되돌림
+  CI --> OP : 실패 알림
+end
+note over OP, API : 되돌림은 직전 판 이미지를 지우지 않아야 가능하다
+@enduml

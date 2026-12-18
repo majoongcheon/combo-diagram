@@ -1,0 +1,31 @@
+@startuml usecase_overview
+' 유스케이스 전체: 사람 액터 · 외부 액터 · 구역 · include/extend · 강조(#FBEAE5)
+left to right direction
+title 온라인 쇼핑몰 — 유스케이스 전체
+actor "고객" as C
+actor "판매자" as S
+actor "관리자" as A
+rectangle "쇼핑몰 서비스" {
+  usecase "UC1 상품 검색" as UC1
+  usecase "UC2 로그인" as UC2
+  usecase "UC3 주문 · 결제" as UC3 #FBEAE5
+  usecase "UC4 배송 조회" as UC4
+  usecase "UC5 쿠폰 적용" as UC5
+  usecase "UC6 상품 등록" as UC6
+  usecase "UC7 주문 처리" as UC7
+  usecase "UC8 신고 처리" as UC8
+}
+actor "결제 서비스" as PAY
+actor "택배사 API" as DLV
+C --> UC1
+C --> UC2
+C --> UC3
+C --> UC4
+S --> UC6
+S --> UC7
+A --> UC8
+UC5 ..> UC3 : <<extend>>
+UC3 ..> UC2 : <<include>>
+UC3 --> PAY
+UC4 --> DLV
+@enduml

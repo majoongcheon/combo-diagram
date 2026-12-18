@@ -1,0 +1,15 @@
+@startuml gate
+' 판정 그림: 첫 줄은 시작 · if/then(아니오) 갈래 · 회색(탈락) · 주황(결과)
+title 새 판 배포 승인
+:새 판 빌드 완료;
+if (시험 통과 · 오류율이 지금 판 이하 ?) then (아니오)
+  :배포 중단 → 지금 판 유지; <<#EEEEEE>>
+  stop
+endif
+if (관리자 승인 ?) then (아니오)
+  :다음 배포 때 다시 검토; <<#EEEEEE>>
+  stop
+endif
+:운영 배포; <<#FFF1E6>>
+stop
+@enduml

@@ -1,0 +1,29 @@
+@startuml arch
+' 구성 그림: 구역(rectangle { }) · database(DB 꼬리표) · 강조 상자 · 선 글자
+left to right direction
+rectangle "사용자" {
+  rectangle "웹 브라우저" as WEB
+  rectangle "모바일 앱" as APP
+}
+rectangle "클라우드 서버" {
+  rectangle "웹 서버\n(정적 파일)" as FE
+  rectangle "주문 API" as API #FBEAE5
+  rectangle "알림 작업자" as WRK
+}
+rectangle "저장소" {
+  database "주문 DB" as DB
+  rectangle "상품 이미지 버킷" as BKT
+}
+rectangle "외부 서비스" {
+  rectangle "결제 서비스" as PAY
+  rectangle "택배사 API" as DLV
+}
+WEB --> FE
+WEB --> API : 주문 요청
+APP --> API : 주문 요청
+API --> DB : 저장 · 조회
+API --> PAY : 결제 승인
+API --> WRK : 주문 완료 사건
+WRK --> DLV : 배송 등록
+FE --> BKT : 이미지
+@enduml

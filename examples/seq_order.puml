@@ -1,0 +1,21 @@
+@startuml seq_order
+' 순서 그림: 번호(→ ①) · 응답 점선 · 강조 화살표 · alt/else
+title 온라인 쇼핑몰 — UC3 주문 · 결제 (순서)
+actor "고객" as C
+participant "웹 화면" as UI
+participant "주문 API" as API #FBEAE5
+participant "결제 서비스\n외부" as PAY
+database "주문 DB" as DB
+C -> UI : 1. 주문하기 누름
+UI -[#C2410C]> API : 2. 주문 생성 요청
+API -> PAY : 3. 결제 승인 요청
+alt 승인
+  PAY --> API : 승인 번호
+  API -> DB : 4. 주문 저장 (결제 완료)
+  API --[#C2410C]> UI : 주문 번호
+else 거절 · 시간 초과
+  PAY --> API : 거절 사유
+  API --> UI : 결제 실패 안내
+end
+UI --> C : 5. 결과 화면
+@enduml
