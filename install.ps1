@@ -4,6 +4,7 @@
 #   2. Graphviz 확인, 없으면 winget 으로 설치
 #   3. python-pptx 확인, 없으면 pip 로 설치
 #   4. Node.js 가 있으면 tools 폴더에서 npm ci (PNG 변환용). 없으면 PNG 만 건너뛴다고 알린다
+#   4-1. 기본 글꼴 Noto Sans KR 이 없으면 내 계정 글꼴 폴더에 설치 (pptx 를 PowerPoint 에서 같은 글꼴로 보려고)
 #   5. examples/gate.puml 을 그려 svg · pptx 가 생기는지 확인
 # 실행: 이 파일이 있는 스킬 폴더에서
 #   powershell -ExecutionPolicy Bypass -File install.ps1
@@ -76,6 +77,28 @@ if (Test-Cmd 'node') {
     }
 } else {
     Say '건너뜀' 'Node.js 없음 — PNG 만 빠지고 svg · pptx 는 만들어집니다 (필요하면 winget install --id OpenJS.NodeJS.LTS -e --source winget 뒤 다시 실행)'
+}
+
+# 4-1. 기본 글꼴 Noto Sans KR — PowerPoint 에서 pptx 를 같은 글꼴로 보려고 내 계정 글꼴 폴더에 설치 (PNG 는 fonts 폴더를 바로 읽는다)
+#      Windows 11 은 NotoSansKR-VF.ttf 가 시스템에 들어 있는 경우가 있어 그때는 건너뛴다
+$userFonts = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
+$fontReg = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
+$sysHas = Get-ChildItem (Join-Path $env:WINDIR 'Fonts') -Filter 'NotoSansKR*' -ErrorAction SilentlyContinue
+$userHas = Get-ChildItem $userFonts -Filter 'NotoSansKR*' -ErrorAction SilentlyContinue
+if ($sysHas -or $userHas) {
+    Say '있음' '글꼴 Noto Sans KR'
+} else {
+    Say '설치' '글꼴 Noto Sans KR (내 계정에만)'
+    New-Item -ItemType Directory -Force $userFonts | Out-Null
+    if (-not (Test-Path $fontReg)) { New-Item $fontReg -Force | Out-Null }
+    foreach ($f in Get-ChildItem (Join-Path $here 'fonts') -Filter '*.otf') {
+        $dst = Join-Path $userFonts $f.Name
+        Copy-Item $f.FullName $dst -Force
+        $style = ($f.BaseName -split '-')[-1]
+        New-ItemProperty -Path $fontReg -Name ('Noto Sans KR ' + $style + ' (OpenType)') -Value $dst -PropertyType String -Force | Out-Null
+    }
+    if (Get-ChildItem $userFonts -Filter 'NotoSansKR*' -ErrorAction SilentlyContinue) { Say '완료' '글꼴 Noto Sans KR (PowerPoint 를 열어 두었다면 다시 여세요)' }
+    else { $problems += '글꼴 설치 실패 — fonts 폴더의 .otf 를 두 번 눌러 [설치]' }
 }
 
 # 5. 시험 그림

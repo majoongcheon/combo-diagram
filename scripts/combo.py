@@ -11,7 +11,9 @@ from pptx.oxml.ns import qn
 from lxml import etree
 INK='#00143A'; MUTED='#4f5d75'; SOFT='#5a6580'; ACC='#C2410C'; LINK='#2e5aa8'
 ACC_T='#F9ECE7'; EXT_T='#ECEEF1'; ZONE_F='#FAFAFB'; ZONE_S='#DADDE3'; WHITE='#FFFFFF'
-FONT='Malgun Gothic'
+# 글꼴: 기본은 스킬 폴더 fonts/ 에 함께 넣은 Noto Sans KR(SIL OFL) — 모든 OS 에 기본으로 깔린 한글 글꼴이 없어서다(2026-12-18).
+# --font 로 바꾸면 combo_diagram.py 가 이 값을 고친다. 글자 폭 어림값(tw)은 그대로 둔다: 맑은 고딕 · Noto Sans KR 모두 실제 폭보다 넉넉하다(한글 0.99 · 0.92, 영문 0.50 ~ 0.56).
+FONT='Noto Sans KR'
 # 색 보강(--color rich): 역할별 옅은 채움 + 같은 계열 테두리. plain 이면 아래 값이 쓰이지 않는다.
 NODE_COL={'accent':(ACC_T,ACC),'ext':(EXT_T,SOFT),'user':('#DCE7F8','#2E5AA8'),'svc':(WHITE,INK),'store':('#E7F4EC','#2F7D4F'),'ai':('#F0EBFA','#6B4FA8')}
 ZONE_TONES=[('#F3F7FD','#C9D8F0'),('#F2F9F4','#C4E2CF'),('#F6F3FC','#D6CCEE'),('#FDF8EE','#EED9AE')]

@@ -17,6 +17,7 @@ PlantUML 문법(.puml)으로 그림 내용만 쓰면 배치는 자동으로 하�
 |---|---|
 | `install.ps1` | 필요한 도구 설치 · 확인 (Windows) |
 | `install.sh` | 필요한 도구 설치 · 확인 (Linux · macOS) |
+| `fonts/` | 기본 글꼴 Noto Sans KR (보통 · 굵게, SIL OFL `OFL.txt`) |
 | `tests/` | 설치 스크립트 컨테이너 시험 스크립트 · 결과 |
 | `SKILL.md` | 스킬 본문(Claude 가 읽는 규칙 · 순서 · 문법) |
 | `scripts/combo_diagram.py` | 생성기(.puml → svg · png · pptx) |
@@ -58,12 +59,12 @@ PlantUML 문법(.puml)으로 그림 내용만 쓰면 배치는 자동으로 하�
      cd ~/.claude/skills/combo-diagram
      bash install.sh
      ```
-     있는 것은 건너뛰고 없는 것만 설치(Graphviz · python-pptx, Node.js 가 있으면 PNG 변환과 Linux 에서는 한글 글꼴)한 뒤 예시 그림을 그려 확인합니다. 끝에 `[설치 완료]` 가 나오면 정상, `[확인 필요]` 면 안내대로 처리하고 다시 실행합니다. 패키지 설치에 `sudo` 비밀번호를 물을 수 있습니다. 실행 전에 `install.sh` 내용을 먼저 읽어 보세요.
+     있는 것은 건너뛰고 없는 것만 설치(Graphviz · python-pptx · 기본 글꼴, Node.js 가 있으면 PNG 변환)한 뒤 예시 그림을 그려 확인합니다. 끝에 `[설치 완료]` 가 나오면 정상, `[확인 필요]` 면 안내대로 처리하고 다시 실행합니다. 패키지 설치에 `sudo` 비밀번호를 물을 수 있습니다. 실행 전에 `install.sh` 내용을 먼저 읽어 보세요.
    - **명령 모음 (직접)** — Ubuntu · Debian:
      ```
      sudo apt-get install -y python3 python3-pip graphviz
      python3 -m pip install --user python-pptx
-     sudo apt-get install -y fonts-nanum
+     mkdir -p ~/.local/share/fonts && cp ~/.claude/skills/combo-diagram/fonts/*.otf ~/.local/share/fonts/
      cd ~/.claude/skills/combo-diagram/tools
      npm ci
      ```
@@ -71,13 +72,14 @@ PlantUML 문법(.puml)으로 그림 내용만 쓰면 배치는 자동으로 하�
      ```
      brew install python graphviz
      python3 -m pip install --user python-pptx
+     cp ~/.claude/skills/combo-diagram/fonts/*.otf ~/Library/Fonts/
      cd ~/.claude/skills/combo-diagram/tools
      npm ci
      ```
-     pip 가 `externally-managed-environment` 오류로 막히면(Ubuntu 24.04 등) `python3 -m pip install --user --break-system-packages python-pptx`. 한글 글꼴 · `npm ci` 는 PNG 가 필요할 때만(Node.js 필요)입니다.
+     pip 가 `externally-managed-environment` 오류로 막히면(Ubuntu 24.04 등) `python3 -m pip install --user --break-system-packages python-pptx`. 글꼴 복사는 pptx 를 같은 글꼴로 보기 위한 것이고(PNG 는 `fonts/` 를 바로 읽음), `npm ci` 는 PNG 가 필요할 때만(Node.js 필요)입니다.
 3. Claude Code 를 다시 열면 스킬 목록에 `combo-diagram` 이 보입니다.
 
-> **시험 결과:** `install.sh` 는 아무것도 없는 Linux 컨테이너(`python:3.12-slim` · `ubuntu:24.04`) 네 가지 상태에서 돌려 확인했습니다(2026-12-18). 모두 기대대로 설치 · 그림 생성(또는 Python 없음 안내)이 됐고, 로그와 결과 그림은 [tests/install_container_test.md](tests/install_container_test.md) 에 있습니다. macOS(`brew` 경로)와 `sudo` 를 쓰는 일반 계정 경로는 아직 시험하지 않았습니다.
+> **시험 결과:** `install.sh` 는 아무것도 없는 Linux 컨테이너(`python:3.12-slim` · `ubuntu:24.04`) 네 가지 상태에서 돌려 확인했습니다(2026-12-18). 모두 기대대로 설치 · 그림 생성(또는 Python 없음 안내)이 됐고, 로그와 결과 그림은 [tests/install_container_test.md](tests/install_container_test.md) 에 있습니다. macOS(`brew` 경로)와 `sudo` 를 쓰는 일반 계정 경로는 아직 시험하지 않았습니다. 기본 글꼴을 바꾼 뒤에는 네 가지 중 두 가지(A · C)만 다시 확인했고 나머지는 다시 시험할 예정입니다.
 
 ## 2. 쓰는 법
 
@@ -94,15 +96,19 @@ python -X utf8 scripts/combo_diagram.py examples/seq_order.puml examples/arch.pu
 
 ## 3. 알아 둘 것
 
-- 글꼴은 맑은 고딕(Windows 기본) 기준으로 글자 폭을 계산합니다. Linux 는 컨테이너 시험에서 나눔 글꼴로 한글이 바르게 나왔지만 글꼴이 달라 글자 폭이 조금 어긋날 수 있습니다. macOS 는 시험하지 않았습니다.
+- **글꼴:** 모든 OS 에 기본으로 깔린 한글 글꼴이 없어서, 무료 글꼴 Noto Sans KR 을 `fonts/` 에 함께 넣어 기본으로 씁니다.
+  - PNG 는 이 파일로 그려 Windows · macOS · Linux 어디서나 같은 모양입니다(시스템 글꼴이 없어도 됨).
+  - 다른 글꼴: `--font "Malgun Gothic"` 처럼 이름을 줍니다. 시스템에 없는 글꼴이면 `--font-file <글꼴 파일>` 도 줍니다.
+  - pptx 에는 글꼴 이름만 들어갑니다(파일은 넣지 못함). 받는 PC 에 그 글꼴이 없으면 PowerPoint 가 다른 글꼴로 보여 줍니다. 설치 스크립트가 내 계정에 Noto Sans KR 을 설치하고, 받는 사람은 `fonts/` 의 .otf 를 설치하면 같게 보입니다(Windows 11 에는 이미 들어 있는 경우가 있음).
+  - 상자 크기는 글자 폭 어림값(한글 1.0 · 영문 0.58 × 글자 크기)으로 정합니다. Noto Sans KR · 맑은 고딕 모두 실제 폭이 이보다 좁아 글자가 상자를 넘지 않습니다(굵게 측정: 한글 0.92 · 0.99). 폭이 넓은 글꼴을 쓰면 PNG 로 확인하세요.
 - 예시는 가상의 온라인 쇼핑몰입니다. 그린 결과는 `examples/output/` 에 있습니다. 자기 그림은 가까운 예시를 복사해 고쳐 쓰면 됩니다.
 - 외부 서비스로 자료를 보내지 않습니다(Graphviz · PlantUML 모두 내 PC 에서 실행).
-- Windows 11 에서만 시험했습니다.
+- Windows 11 과 Linux 컨테이너에서 시험했습니다(macOS 는 시험하지 않음).
 
 ## 4. 라이선스 · 출처
 
 - 이 저장소: MIT (`LICENSE`).
 - 색 · 상자 스타일은 [diagram-design](https://github.com/cathrynlavery/diagram-design) (MIT, Cathryn Lavery) 을 참고했습니다. 코드는 가져오지 않았습니다.
 - 함께 쓰는 도구(이 저장소에 들어 있지 않음, 각자 설치): python-pptx (MIT), lxml (BSD), Graphviz (EPL), PlantUML, @resvg/resvg-js (MPL-2.0).
-- 글꼴(맑은 고딕)은 이름만 지정하며 글꼴 파일은 넣지 않습니다.
+- 글꼴: [Noto Sans KR](https://github.com/notofonts/noto-cjk) (SIL Open Font License 1.1, `fonts/OFL.txt`). 원본 그대로 넣었고 고치지 않았습니다.
 - 코드와 문서는 Claude Code 와 함께 작성했습니다.

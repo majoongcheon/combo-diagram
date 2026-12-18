@@ -5,7 +5,8 @@
 #   2. Graphviz(dot) 확인, 없으면 apt-get · dnf · brew 로 설치 (root 가 아니면 sudo)
 #   3. python-pptx 확인, 없으면 pip 로 설치
 #      시스템 Python 이 pip 를 막으면(PEP 668, Ubuntu 24.04 등) --user --break-system-packages 로 내 계정에만 설치
-#   4. Node.js 가 있으면 tools 폴더에서 npm ci (PNG 변환용). 한글 글꼴이 없으면 나눔 글꼴을 설치(PNG 한글이 네모로 나오지 않게)
+#   4. Node.js 가 있으면 tools 폴더에서 npm ci (PNG 변환용)
+#   4-1. 기본 글꼴 Noto Sans KR 이 없으면 내 계정 글꼴 폴더에 설치 (pptx 를 같은 글꼴로 보려고, sudo 필요 없음)
 #   5. examples/gate.puml 을 그려 svg · pptx 가 생기는지 확인
 # 실행: 이 파일이 있는 스킬 폴더에서  bash install.sh
 # 실행 전에 이 파일 내용을 먼저 읽어 보세요.
@@ -68,15 +69,19 @@ if has node && has npm; then
     if (cd "$HERE/tools" && npm ci --silent); then say "완료" "PNG 변환"; HAS_PNG=true
     else PROBLEMS+=("npm ci 실패 — PNG 만 빠지고 svg · pptx 는 만들어짐"); fi
   fi
-  if $HAS_PNG && [ "$(uname)" = "Linux" ]; then
-    if has fc-list && [ -n "$(fc-list :lang=ko 2>/dev/null)" ]; then say "있음" "한글 글꼴"
-    else
-      say "설치" "한글 글꼴(나눔) — PNG 의 한글이 네모로 나오지 않게"
-      pkg_install fonts-nanum >/dev/null 2>&1 && say "완료" "한글 글꼴" || PROBLEMS+=("한글 글꼴 설치 실패 — PNG 의 한글이 네모로 나올 수 있음")
-    fi
-  fi
 else
   say "건너뜀" "Node.js 없음 — PNG 만 빠지고 svg · pptx 는 만들어집니다"
+fi
+
+# 4-1. 기본 글꼴 Noto Sans KR — pptx 를 같은 글꼴로 보려고 내 계정 글꼴 폴더에 설치 (PNG 는 fonts/ 를 바로 읽어 시스템 글꼴이 없어도 된다)
+if [ "$(uname)" = "Darwin" ]; then FDIR="$HOME/Library/Fonts"; else FDIR="${XDG_DATA_HOME:-$HOME/.local/share}/fonts"; fi
+if ls "$FDIR"/NotoSansKR-* >/dev/null 2>&1 || { has fc-list && fc-list | grep -q "Noto Sans KR"; }; then say "있음" "글꼴 Noto Sans KR"
+else
+  say "설치" "글꼴 Noto Sans KR (내 계정에만, $FDIR)"
+  if mkdir -p "$FDIR" && cp "$HERE"/fonts/*.otf "$FDIR"/; then
+    if has fc-cache; then fc-cache -f "$FDIR" >/dev/null 2>&1 || true; fi
+    say "완료" "글꼴 Noto Sans KR"
+  else PROBLEMS+=("글꼴 설치 실패 — fonts 폴더의 .otf 를 직접 설치"); fi
 fi
 
 # 5. 시험 그림

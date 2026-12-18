@@ -6,6 +6,7 @@
 import sys, os, re, json, math, subprocess, argparse, shutil
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE)
 from combo import *
+import combo as _cm  # 글꼴(_cm.FONT)을 --font 로 바꾸려고 모듈째로도 읽는다 (2026-12-18)
 GRID='#9AA3B2'
 def tw(t,size): return sum(size*(1.0 if ord(ch)>0x1100 else 0.58) for ch in t)
 CIRC='①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮'
@@ -245,7 +246,7 @@ def graph_diagram(P, splines='spline'):
         for x in (e['a'],e['b']):
             if x not in P['parts']: P['parts'][x]={'kind':'rectangle','name':x,'sub':'','accent':False}; P['order'].append(x)
     L=['digraph G {', 'rankdir=%s;'%('LR' if P['lr'] else 'TB'), 'splines=%s; nodesep=%s; ranksep=%s; compound=true;'%(splines, '0.9' if any(p['kind']=='diamond' for p in P['parts'].values()) else '0.35', '1.3' if any(e['t'] for e in P['edges']) else '0.9'),
-       'node [shape=box fixedsize=true label="" fontname="Malgun Gothic"]; edge [fontname="Malgun Gothic" fontsize=10 arrowsize=0.6];']
+       'node [shape=box fixedsize=true label="" fontname="%s"]; edge [fontname="%s" fontsize=10 arrowsize=0.6];'%(_cm.FONT,_cm.FONT)]
     def nd(a):
         w,h=node_size(P['parts'][a]); return '"%s" [width=%.3f height=%.3f];'%(a,w/72,h/72)
     inc=set()
@@ -322,8 +323,11 @@ def main():
     ap.add_argument('--header',default=''); ap.add_argument('--splines',default='auto'); ap.add_argument('--plantuml',action='store_true'); ap.add_argument('--size',default='fit',choices=['fit','grow']); ap.add_argument('--min-pt',type=float,default=1.0)
     # 크기: 기본 fit 은 슬라이드 그림 칸에 맞춰 줄인다. grow 는 그림 1px 이 --min-pt(pt) 보다 작아지지 않게 하고
     # 모자라는 만큼 슬라이드를 키운다(내용이 많아 글자가 작아질 때 고른다). 한 pptx 의 슬라이드 크기는 하나라 가장 큰 그림에 맞춘다.
+    ap.add_argument('--font',default=None)  # 글꼴 이름(기본 Noto Sans KR). 예: --font "Malgun Gothic" (2026-12-18)
+    ap.add_argument('--font-file',action='append',default=[])  # PNG 를 그릴 때 읽을 글꼴 파일(시스템에 없는 글꼴을 쓸 때)
     ap.add_argument('--color',default='rich',choices=['plain','rich'])  # 색 판이 기본(pptx 에서 색을 바로 고칠 수 있어 구분이 쉬운 쪽이 낫다)
     a=ap.parse_args(); os.makedirs(a.out,exist_ok=True); made=[]
+    if a.font: _cm.FONT=a.font
     if a.color=='rich':
         import combo as _c
         RICH[0]=True; _c.SHAPE_COL['diamond']=('#FFF6E0','#B7791F')
@@ -347,7 +351,9 @@ def main():
     # PNG: 스킬 폴더 tools 의 resvg 가 있으면 만든다
     tools=os.path.join(os.path.dirname(HERE),'tools')
     if shutil.which('node') and os.path.isdir(os.path.join(tools,'node_modules','@resvg')):
-        subprocess.run(['node',os.path.join(tools,'svg2png.js'),a.out]+(['grow'] if a.size=='grow' else []),check=False)
+        # 글꼴 이름 · 추가 글꼴 파일은 환경변수로 넘긴다(svg2png.js 는 스킬 폴더 fonts/ 도 읽는다)
+        env=dict(os.environ,COMBO_FONT=_cm.FONT,COMBO_FONT_FILES=os.pathsep.join(os.path.abspath(p) for p in a.font_file))
+        subprocess.run(['node',os.path.join(tools,'svg2png.js'),a.out]+(['grow'] if a.size=='grow' else []),check=False,env=env)
     else: print('PNG 건너뜀: tools 에 resvg 없음 (SKILL.md 준비 절)')
     if a.plantuml:
         src=os.path.abspath(os.path.dirname(a.inputs[0])); cmp=os.path.join(os.path.abspath(a.out),'plantuml')
@@ -365,7 +371,7 @@ def main():
         def tb(s,x,y,w,h,t,size,bold,color,align=None):
             b=s.shapes.add_textbox(x,y,w,h); tf=b.text_frame; tf.word_wrap=True; p=tf.paragraphs[0]
             if align: p.alignment=align
-            r=p.add_run(); r.text=t; ft=r.font; ft.size=Pt(size); ft.bold=bold; ft.name='Malgun Gothic'; ft.color.rgb=RGBColor.from_string(color[1:])
+            r=p.add_run(); r.text=t; ft=r.font; ft.size=Pt(size); ft.bold=bold; ft.name=_cm.FONT; ft.color.rgb=RGBColor.from_string(color[1:])
         if a.size=='grow':
             # grow: 그림마다 배율(pt/px)을 정하고, 가장 큰 그림이 들어가게 슬라이드 크기를 정한다(최소 13.333 x 7.5 in)
             scs=[grow_pt(d,a.min_pt) for _,_,d in made]
