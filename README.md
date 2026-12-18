@@ -15,6 +15,7 @@ PlantUML 문법(.puml)으로 그림 내용만 쓰면 배치는 자동으로 하�
 
 | 경로 | 내용 |
 |---|---|
+| `install.ps1` | 필요한 도구 설치 · 확인 (Windows) |
 | `SKILL.md` | 스킬 본문(Claude 가 읽는 규칙 · 순서 · 문법) |
 | `scripts/combo_diagram.py` | 생성기(.puml → svg · png · pptx) |
 | `scripts/combo.py` | 색 · 상자 스타일 |
@@ -27,10 +28,19 @@ PlantUML 문법(.puml)으로 그림 내용만 쓰면 배치는 자동으로 하�
    `git clone <이 저장소 주소> ~/.claude/skills/combo-diagram`
    (zip 으로 받았다면 풀어서 `combo-diagram` 폴더를 `%USERPROFILE%\.claude\skills\` 아래에 둡니다.)
    결과: `C:\Users\<내 계정>\.claude\skills\combo-diagram\SKILL.md`
-2. 필요한 프로그램
-   - Python 3 와 python-pptx: `python -m pip install python-pptx`
-   - Graphviz: `winget install --id Graphviz.Graphviz -e --source winget`
-   - (PNG 가 필요하면) Node.js 설치 뒤 `tools` 폴더에서 `npm ci` (없으면 PNG 만 건너뜁니다)
+2. 필요한 프로그램을 설치합니다. 둘 중 하나를 고르세요.
+   - **한 번에 (추천)** — 스킬 폴더에서 PowerShell 로:
+     `powershell -ExecutionPolicy Bypass -File install.ps1`
+     있는 것은 건너뛰고 없는 것만 설치한 뒤 예시 그림을 그려 확인합니다. 끝에 `[설치 완료]` 가 나오면 정상, `[확인 필요]` 면 안내대로 처리하고 다시 실행합니다. 실행 전에 `install.ps1` 내용을 먼저 읽어 보세요.
+   - **명령 모음 (직접)** — 한 줄씩 실행:
+     ```
+     winget install --id Graphviz.Graphviz -e --source winget
+     python -m pip install python-pptx
+     cd ~/.claude/skills/combo-diagram/tools
+     npm ci
+     ```
+     Graphviz 설치 뒤에는 터미널을 새로 엽니다. `npm ci` 는 PNG 가 필요할 때만(Node.js 필요), 없으면 PNG 만 건너뜁니다.
+     Python 이 없으면 먼저 `winget install --id Python.Python.3.12 -e --source winget`.
    - (선택) PlantUML 대조 그림 · 활동/ERD 그림: `%LOCALAPPDATA%\Programs\PlantUML\` 에 `plantuml.jar` 와 Java 실행 환경(`jre\`). 자세한 것은 SKILL.md 1절.
 3. Claude Code 를 다시 열면 스킬 목록에 `combo-diagram` 이 보입니다.
 
