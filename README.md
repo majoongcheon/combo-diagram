@@ -1,114 +1,134 @@
-# combo-diagram 스킬 — 설치 · 사용 안내
+# combo-diagram
 
-PlantUML 문법(.puml)으로 그림 내용만 쓰면 배치는 자동으로 하고, SVG · PNG · **PowerPoint 에서 고칠 수 있는 도형 pptx** 를 만드는 Claude Code 스킬입니다.
-유스케이스 · 순서(sequence) · 구성(architecture) · 판정(flow) 그림을 그립니다. 자세한 규칙은 `SKILL.md` 에 있습니다.
+PlantUML-style text → **editable PowerPoint diagrams** (plus SVG / PNG), as an **MCP server** for AI assistants and a CLI.
+PlantUML 문법으로 내용만 쓰면 배치는 자동으로 하고, **PowerPoint 에서 고칠 수 있는 도형 pptx** 와 SVG · PNG 를 만듭니다. AI 도우미가 쓰는 **MCP 서버**와 명령줄(CLI)로 씁니다.
 
-## 예시 그림
-
-| 유스케이스 | 구성 |
+| Use case · 유스케이스 | Architecture · 구성 |
 |---|---|
-| ![유스케이스](examples/output/usecase_overview.png) | ![구성](examples/output/arch.png) |
-| **순서** | **판정** |
-| ![순서](examples/output/seq_order.png) | ![판정](examples/output/gate.png) |
+| ![use case](examples/output/usecase_overview.png) | ![architecture](examples/output/arch.png) |
+| **Sequence · 순서** | **Decision flow · 판정** |
+| ![sequence](examples/output/seq_order.png) | ![decision](examples/output/gate.png) |
 
-## 들어 있는 것
+## What you get · 특징
 
-| 경로 | 내용 |
-|---|---|
-| `install.ps1` | 필요한 도구 설치 · 확인 (Windows) |
-| `install.sh` | 필요한 도구 설치 · 확인 (Linux · macOS) |
-| `fonts/` | 기본 글꼴 Noto Sans KR (보통 · 굵게, SIL OFL `OFL.txt`) |
-| `tests/` | 설치 스크립트 컨테이너 시험 스크립트 · 결과 |
-| `SKILL.md` | 스킬 본문(Claude 가 읽는 규칙 · 순서 · 문법) |
-| `scripts/combo_diagram.py` | 생성기(.puml → svg · png · pptx) |
-| `scripts/combo.py` | 색 · 상자 스타일 |
-| `tools/` | SVG → PNG 변환(resvg, Node) |
-| `examples/` | 예시 .puml (유스케이스 · 순서 · 구성 · 판정) |
+- **Editable slides** — every box is a PowerPoint shape and arrows are connectors glued to the boxes, so moving a box keeps its arrows. Text uses the theme font (Design › Fonts changes all of it) and shrinks to fit when edited.
+  **고칠 수 있는 슬라이드** — 상자는 PowerPoint 도형, 화살표는 상자에 붙은 연결선이라 상자를 옮기면 선이 따라옵니다. 글은 테마 글꼴(디자인 › 글꼴로 한 번에 바꿈)이고, 고쳐서 길어지면 상자에 맞게 줄어듭니다.
+- **Automatic layout** — sequence diagrams are spaced by text length; other diagrams are laid out by Graphviz (bundled as WebAssembly, nothing else to install).
+  **자동 배치** — 순서 그림은 글 길이로 간격을 정하고, 나머지는 Graphviz(WebAssembly 로 함께 들어 있어 따로 설치하지 않음)가 배치합니다.
+- **Self-check report** — each render returns fill ratio, small text, overflow, label overlap and ignored syntax, so an AI can fix the text and render again without looking at images.
+  **스스로 검사** — 그릴 때마다 채움 비율 · 작은 글자 · 넘침 · 글 겹침 · 무시한 문법을 글로 돌려줘, AI 가 그림을 보지 않고도 고쳐 다시 그립니다.
+- **Small install** — Node.js 18+ and about 5.5 MB of packages. Uses this PC's default UI font; no font files are bundled.
+  **가벼운 설치** — Node.js 18 이상과 패키지 약 5.5MB. 글꼴은 이 PC 의 기본 글꼴을 쓰고, 글꼴 파일을 함께 넣지 않습니다.
 
-## 1. 설치
+## Install · 설치
 
-### Windows
-
-1. 이 저장소를 Claude Code 스킬 폴더에 받습니다(Git Bash):
-   `git clone <이 저장소 주소> ~/.claude/skills/combo-diagram`
-   (zip 으로 받았다면 풀어서 `combo-diagram` 폴더를 `%USERPROFILE%\.claude\skills\` 아래에 둡니다.)
-   결과: `C:\Users\<내 계정>\.claude\skills\combo-diagram\SKILL.md`
-2. 필요한 프로그램을 설치합니다. 둘 중 하나를 고르세요.
-   - **한 번에 (추천)** — 스킬 폴더에서 PowerShell 로:
-     `powershell -ExecutionPolicy Bypass -File install.ps1`
-     있는 것은 건너뛰고 없는 것만 설치한 뒤 예시 그림을 그려 확인합니다. 끝에 `[설치 완료]` 가 나오면 정상, `[확인 필요]` 면 안내대로 처리하고 다시 실행합니다. 실행 전에 `install.ps1` 내용을 먼저 읽어 보세요.
-   - **명령 모음 (직접)** — 한 줄씩 실행:
-     ```
-     winget install --id Graphviz.Graphviz -e --source winget
-     python -m pip install python-pptx
-     cd ~/.claude/skills/combo-diagram/tools
-     npm ci
-     ```
-     Graphviz 설치 뒤에는 터미널을 새로 엽니다. `npm ci` 는 PNG 가 필요할 때만(Node.js 필요), 없으면 PNG 만 건너뜁니다.
-     Python 이 없으면 먼저 `winget install --id Python.Python.3.12 -e --source winget`.
-   - (선택) PlantUML 대조 그림 · 활동/ERD 그림: `%LOCALAPPDATA%\Programs\PlantUML\` 에 `plantuml.jar` 와 Java 실행 환경(`jre\`). 자세한 것은 SKILL.md 1절.
-3. Claude Code 를 다시 열면 스킬 목록에 `combo-diagram` 이 보입니다.
-
-### Linux · macOS
-
-1. 스킬 폴더에 받습니다:
-   `git clone https://github.com/majoongcheon/combo-diagram.git ~/.claude/skills/combo-diagram`
-2. 필요한 프로그램을 설치합니다. 둘 중 하나를 고르세요.
-   - **한 번에 (추천)**:
-     ```
-     cd ~/.claude/skills/combo-diagram
-     bash install.sh
-     ```
-     있는 것은 건너뛰고 없는 것만 설치(Graphviz · python-pptx · 기본 글꼴, Node.js 가 있으면 PNG 변환)한 뒤 예시 그림을 그려 확인합니다. 끝에 `[설치 완료]` 가 나오면 정상, `[확인 필요]` 면 안내대로 처리하고 다시 실행합니다. 패키지 설치에 `sudo` 비밀번호를 물을 수 있습니다. 실행 전에 `install.sh` 내용을 먼저 읽어 보세요.
-   - **명령 모음 (직접)** — Ubuntu · Debian:
-     ```
-     sudo apt-get install -y python3 python3-pip graphviz
-     python3 -m pip install --user python-pptx
-     mkdir -p ~/.local/share/fonts && cp ~/.claude/skills/combo-diagram/fonts/*.otf ~/.local/share/fonts/
-     cd ~/.claude/skills/combo-diagram/tools
-     npm ci
-     ```
-     macOS(Homebrew):
-     ```
-     brew install python graphviz
-     python3 -m pip install --user python-pptx
-     cp ~/.claude/skills/combo-diagram/fonts/*.otf ~/Library/Fonts/
-     cd ~/.claude/skills/combo-diagram/tools
-     npm ci
-     ```
-     pip 가 `externally-managed-environment` 오류로 막히면(Ubuntu 24.04 등) `python3 -m pip install --user --break-system-packages python-pptx`. 글꼴 복사는 pptx 를 같은 글꼴로 보기 위한 것이고(PNG 는 `fonts/` 를 바로 읽음), `npm ci` 는 PNG 가 필요할 때만(Node.js 필요)입니다.
-3. Claude Code 를 다시 열면 스킬 목록에 `combo-diagram` 이 보입니다.
-
-> **시험 결과:** `install.sh` 는 아무것도 없는 Linux 컨테이너(`python:3.12-slim` · `ubuntu:24.04`) 네 가지 상태에서 돌려 확인했습니다(2026-12-18). 모두 기대대로 설치 · 그림 생성(또는 Python 없음 안내)이 됐고, 로그와 결과 그림은 [tests/install_container_test.md](tests/install_container_test.md) 에 있습니다. macOS(`brew` 경로)와 `sudo` 를 쓰는 일반 계정 경로는 아직 시험하지 않았습니다. 기본 글꼴을 바꾼 뒤에는 네 가지 중 두 가지(A · C)만 다시 확인했고 나머지는 다시 시험할 예정입니다.
-
-## 2. 쓰는 법
-
-- Claude Code 에서 「로그인 유스케이스 그림 그려줘」처럼 부탁하면 Claude 가 이 스킬을 읽고 .puml 을 쓴 뒤 생성기를 돌립니다.
-- 직접 돌릴 때 (Git Bash 또는 PowerShell, 스킬 폴더에서):
+Requires [Node.js](https://nodejs.org) 18 or later. · [Node.js](https://nodejs.org) 18 이상이 필요합니다.
 
 ```
-python -X utf8 scripts/combo_diagram.py examples/seq_order.puml examples/arch.puml --out out --pptx out/test.pptx --header "예시 — 그림"
+git clone --depth 1 https://github.com/majoongcheon/combo-diagram.git
+cd combo-diagram
+npm ci
 ```
 
-정상이면 `out/` 에 `seq_order.svg` · `arch.svg` (Node 준비 시 .png) 와 `out/test.pptx` 가 생기고, 그림마다 「채움」 값이 출력됩니다.
+`--depth 1` skips the history (older versions bundled font files). You can also download the ZIP from GitHub and run `npm ci` in the folder.
+`--depth 1` 은 이력을 받지 않습니다(옛 판은 글꼴 파일을 담고 있었음). GitHub 에서 ZIP 으로 받아 그 폴더에서 `npm ci` 를 해도 됩니다.
 
-- 내용이 많아 글자가 작아지면 `--size grow` 를 붙입니다. 기본(`fit`)은 16:9 슬라이드에 맞춰 줄이고, `grow` 는 글자를 12pt 쯤으로 두고 슬라이드를 키웁니다. 예: `examples/big_admin.puml` 을 fit 으로 그리면 글자 약 4pt(13.3 × 7.5 in), grow 로 그리면 12pt(13.3 × 18.2 in) — 결과는 `examples/output/size/`.
+Check · 확인 (writes 5 diagrams to `out/` · `out/` 에 그림 5개):
 
-## 3. 알아 둘 것
+```
+node bin/cli.js examples/usecase_overview.puml examples/seq_order.puml examples/arch.puml --out out --pptx out/test.pptx
+```
 
-- **글꼴:** 모든 OS 에 기본으로 깔린 한글 글꼴이 없어서, 무료 글꼴 Noto Sans KR 을 `fonts/` 에 함께 넣어 기본으로 씁니다.
-  - PNG 는 이 파일로 그려 Windows · macOS · Linux 어디서나 같은 모양입니다(시스템 글꼴이 없어도 됨).
-  - 다른 글꼴: `--font "Malgun Gothic"` 처럼 이름을 줍니다. 시스템에 없는 글꼴이면 `--font-file <글꼴 파일>` 도 줍니다.
-  - pptx 에는 글꼴 이름만 들어갑니다(파일은 넣지 못함). 받는 PC 에 그 글꼴이 없으면 PowerPoint 가 다른 글꼴로 보여 줍니다. 설치 스크립트가 내 계정에 Noto Sans KR 을 설치하고, 받는 사람은 `fonts/` 의 .otf 를 설치하면 같게 보입니다(Windows 11 에는 이미 들어 있는 경우가 있음).
-  - 상자 크기는 글자 폭 어림값(한글 1.0 · 영문 0.58 × 글자 크기)으로 정합니다. Noto Sans KR · 맑은 고딕 모두 실제 폭이 이보다 좁아 글자가 상자를 넘지 않습니다(굵게 측정: 한글 0.92 · 0.99). 폭이 넓은 글꼴을 쓰면 PNG 로 확인하세요.
-- 예시는 가상의 온라인 쇼핑몰입니다. 그린 결과는 `examples/output/` 에 있습니다. 자기 그림은 가까운 예시를 복사해 고쳐 쓰면 됩니다.
-- 외부 서비스로 자료를 보내지 않습니다(Graphviz · PlantUML 모두 내 PC 에서 실행).
-- Windows 11 과 Linux 컨테이너에서 시험했습니다(macOS 는 시험하지 않음).
+The last lines list the files and any warnings. · 마지막 줄에 만든 파일과 경고가 나옵니다.
 
-## 4. 라이선스 · 출처
+## Connect to your AI · AI 에 연결 (MCP)
 
-- 이 저장소: MIT (`LICENSE`).
-- 색 · 상자 스타일은 [diagram-design](https://github.com/cathrynlavery/diagram-design) (MIT, Cathryn Lavery) 을 참고했습니다. 코드는 가져오지 않았습니다.
-- 함께 쓰는 도구(이 저장소에 들어 있지 않음, 각자 설치): python-pptx (MIT), lxml (BSD), Graphviz (EPL), PlantUML, @resvg/resvg-js (MPL-2.0).
-- 글꼴: [Noto Sans KR](https://github.com/notofonts/noto-cjk) (SIL Open Font License 1.1, `fonts/OFL.txt`). 원본 그대로 넣었고 고치지 않았습니다.
-- 코드와 문서는 Claude Code 와 함께 작성했습니다.
+Replace `/path/to/combo-diagram` with the folder you cloned (Windows: `C:/Users/me/combo-diagram`).
+`/path/to/combo-diagram` 은 받은 폴더 경로로 바꿉니다(Windows 예: `C:/Users/me/combo-diagram`).
+
+**Claude Code**
+```
+claude mcp add --scope user combo-diagram -- node /path/to/combo-diagram/bin/mcp.js
+```
+
+**Claude Desktop** — Settings › Developer › Edit Config (`claude_desktop_config.json`), then restart:
+```json
+{ "mcpServers": { "combo-diagram": { "command": "node", "args": ["/path/to/combo-diagram/bin/mcp.js"] } } }
+```
+
+**Other MCP clients** (Cursor, VS Code, Codex, …) — add a stdio server with command `node` and argument `/path/to/combo-diagram/bin/mcp.js`.
+**다른 MCP 프로그램** — stdio 서버로 명령 `node`, 인자 `/path/to/combo-diagram/bin/mcp.js` 를 등록합니다.
+
+Then ask, for example: *"Draw the order flow in this document as a sequence diagram and save the slides to C:/work/figs."*
+그다음 이렇게 부탁합니다: *"이 문서의 주문 흐름을 순서 그림으로 그려서 C:/work/figs 에 슬라이드로 저장해줘."*
+
+Tools · 도구:
+
+| Tool | What it does · 하는 일 |
+|---|---|
+| `render_diagram` | PlantUML text or .puml files → SVG, PNG, one pptx (one slide per diagram) + check report · 그림 그리기와 검사 보고 |
+| `diagram_guide` | Short syntax guide and drawing rules (read on demand) · 문법과 그리기 규칙 (필요할 때만 읽음) |
+
+## CLI · 명령줄
+
+```
+node bin/cli.js a.puml [b.puml ...] --out DIR [--pptx FILE] [--header TEXT]
+  [--size fit|grow] [--min-pt 1.0] [--font NAME] [--font-file PATH]
+  [--color rich|plain] [--splines auto|ortho|spline|polyline] [--lines connector|route] [--no-png]
+```
+
+| Option | Meaning · 뜻 |
+|---|---|
+| `--size fit` (default) | Fit each diagram to a 16:9 slide · 슬라이드에 맞춰 줄임 |
+| `--size grow` | Enlarge the slide so 1 px ≥ `--min-pt` pt (for big diagrams, e.g. [fit](examples/output/size/fit/big_admin.png) vs [grow](examples/output/size/grow/big_admin.png)) · 큰 그림은 슬라이드를 키움 |
+| `--color plain` | One color instead of role colors · 역할별 색 대신 단색 |
+| `--lines route` | Keep Graphviz routes instead of glued connectors · 붙는 연결선 대신 Graphviz 경로 |
+
+## Syntax · 문법
+
+See [src/guide.md](src/guide.md) (the same text the `diagram_guide` tool returns) and the [examples](examples/).
+[src/guide.md](src/guide.md)(`diagram_guide` 도구가 돌려주는 글)와 [예시](examples/)를 봅니다.
+
+| Diagram · 그림 | Detected when · 알아보는 조건 | Main lines · 주요 줄 |
+|---|---|---|
+| Sequence · 순서 | `participant`, or `alt` / `opt` | `A -> B : 1. text`, `A --> B` (reply), `alt / else / end`, `note over A, B : text` |
+| Use case · architecture | otherwise | `actor`, `usecase`, `rectangle`, `database`, `rectangle "zone" { … }`, `A ..> B : <<include>>`, `left to right direction` |
+| Decision flow · 판정 | `:text;` or `if (…)` | `:step;`, `if (question ?) then (no) … endif`, `:text; <<#EEEEEE>>` |
+
+## Fonts · 글꼴
+
+- Default: this PC's UI font (Windows message font such as Segoe UI or Malgun Gothic; fontconfig `sans-serif` on Linux; Helvetica on macOS). Box sizes are measured from that font file.
+  기본은 이 PC 의 기본 글꼴입니다(Windows 는 시스템 메시지 글꼴, 예: 맑은 고딕 · Segoe UI / Linux 는 fontconfig sans-serif / macOS 는 Helvetica). 상자 크기는 그 글꼴 파일에서 잰 글자 폭으로 정합니다.
+- Another font: `--font "Noto Sans KR"` (MCP: `font`). A font file that is not installed: `--font-file path.otf` (MCP: `font_file`).
+  다른 글꼴: `--font "Noto Sans KR"`(MCP 는 `font`). 설치하지 않은 글꼴 파일: `--font-file 파일.otf`(MCP 는 `font_file`).
+- If the font lacks some characters (e.g. Korean in Segoe UI), the report says so and the PNG uses another installed font for them.
+  글꼴에 없는 글자(예: Segoe UI 의 한글)가 있으면 보고에 나오고, PNG 는 그 글자만 다른 설치된 글꼴로 그립니다.
+- A pptx stores only the font name. If the recipient lacks it, PowerPoint substitutes; change it once with Design › Fonts.
+  pptx 에는 글꼴 이름만 들어갑니다. 받는 PC 에 없으면 PowerPoint 가 다른 글꼴로 보여 주며, 디자인 › 글꼴에서 한 번에 바꿀 수 있습니다.
+- Need a free font that covers Korean / CJK? · 한글을 담은 무료 글꼴이 필요하면: [Noto Sans KR](https://fonts.google.com/noto/specimen/Noto+Sans+KR) (SIL OFL). Install — Windows: right-click the .otf/.ttf › Install · macOS: double-click › Install Font · Linux: copy to `~/.local/share/fonts` and run `fc-cache -f`.
+  설치 — Windows: 글꼴 파일 오른쪽 클릭 › 설치 · macOS: 두 번 눌러 › 서체 설치 · Linux: `~/.local/share/fonts` 에 복사 후 `fc-cache -f`.
+
+## Previous version · 이전 판 (Python skill)
+
+The earlier Claude Code skill (Python + Graphviz + python-pptx, Noto Sans KR bundled) is kept as tag [`v0.1-python`](https://github.com/majoongcheon/combo-diagram/tree/v0.1-python) and branch [`python`](https://github.com/majoongcheon/combo-diagram/tree/python):
+이전 Claude Code 스킬 판(Python · Graphviz · python-pptx, Noto Sans KR 포함)은 태그 `v0.1-python` 과 브랜치 `python` 에 남겨 두었습니다:
+
+```
+git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/skills/combo-diagram
+```
+
+## Use as a Claude Code skill · 스킬로 쓰기 (optional · 선택)
+
+[SKILL.md](SKILL.md) is a short skill that tells Claude when to use the MCP tools (and the CLI if MCP is not connected). Copy it to `~/.claude/skills/combo-diagram/SKILL.md`.
+[SKILL.md](SKILL.md) 는 언제 MCP 도구를 쓰는지(연결이 없으면 CLI) 알려 주는 짧은 스킬입니다. `~/.claude/skills/combo-diagram/SKILL.md` 로 복사해 씁니다.
+
+## Tested · 시험한 것 (2026-12-19)
+
+- Windows 11, Node.js 26: examples above, MCP over stdio (initialize, tools/list, repeated tools/call), pptx opened with python-pptx and rendered with IeumOffice.
+- Not yet tested: macOS, Linux, opening in PowerPoint itself, Claude Desktop. · 아직 시험하지 않음: macOS · Linux · PowerPoint 에서 직접 열기 · Claude Desktop.
+
+## Credits · 출처
+
+- Colors and box style follow [diagram-design](https://github.com/cathrynlavery/diagram-design) (MIT, Cathryn Lavery).
+- Layout: [Graphviz](https://graphviz.org) via [@hpcc-js/wasm-graphviz](https://github.com/hpcc-systems/hpcc-js-wasm) · PNG: [resvg](https://github.com/linebender/resvg) via @resvg/resvg-wasm · zip: [fflate](https://github.com/101arrowz/fflate).
+- License: MIT ([LICENSE](LICENSE)).

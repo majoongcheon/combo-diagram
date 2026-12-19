@@ -1,58 +1,58 @@
-<svg viewBox="0 0 992.1 455.7" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 1035.22 451.97" xmlns="http://www.w3.org/2000/svg">
 <defs><marker id="a4f5d75" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker><marker id="aC2410C" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#C2410C"/></marker><marker id="a2e5aa8" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker><marker id="a00143A" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#00143A"/></marker></defs>
 <rect width="100%" height="100%" fill="#FFFFFF"/>
-<rect x="32.0" y="41.0" width="146.02" height="174.0" rx="8" fill="#F3F7FD" stroke="#C9D8F0" stroke-width="1"/>
-<rect x="275.02" y="32.0" width="426.05000000000007" height="182.0" rx="8" fill="#F2F9F4" stroke="#C4E2CF" stroke-width="1"/>
-<rect x="539.03" y="222.0" width="178.06000000000006" height="173.99699999999999" rx="8" fill="#F6F3FC" stroke="#D6CCEE" stroke-width="1"/>
-<rect x="814.09" y="229.0" width="146.01" height="173.99699999999999" rx="8" fill="#FDF8EE" stroke="#EED9AE" stroke-width="1"/>
-<path d="M 160.4,104.87 L 171.91827000000004,104.63168999999994 L 184.03096000000005,104.38071999999988 L 196.59988999999996,104.1200300000001 L 209.48688000000004,103.85255999999993 L 222.55375,103.58125000000001 L 235.66232000000002,103.30903999999992 L 248.67440999999997,103.03886999999997 L 261.45184,102.77367999999996 L 273.85643000000005,102.51641000000001 L 285.75,102.26999999999998 L 292.83,102.12" fill="none" stroke="#4f5d75" stroke-width="1.3"  marker-end="url(#a4f5d75)"/>
-<path d="M 160.4,121.33999999999997 L 171.91827000000004,124.58998999999994 L 184.03096000000005,128.0079199999999 L 196.59988999999996,131.55473 L 209.48688000000004,135.19135999999997 L 222.55375,138.87875000000003 L 235.66232000000002,142.57783999999998 L 248.67440999999997,146.24957 L 261.45184,149.85487999999998 L 273.85643000000005,153.35470999999995 L 285.75,156.70999999999998 L 292.83,158.70999999999998" fill="none" stroke="#4f5d75" stroke-width="1.3"  marker-end="url(#a4f5d75)"/>
-<path d="M 160.2,175.64 L 168.14659999999998,175.70301999999992 L 176.37520000000004,175.75895999999995 L 184.83299999999994,175.80614000000006 L 193.4672,175.84288 L 202.225,175.86749999999998 L 211.05360000000002,175.87831999999997 L 219.90019999999998,175.87366 L 228.712,175.85183999999998 L 237.4362,175.81117999999998 L 246.02,175.75 L 249.88574000000003,175.71464999999998 L 253.79672000000008,175.6747999999999 L 257.74357999999995,175.63075000000003 L 261.71696,175.58279999999996 L 265.7075,175.53124999999994 L 269.70583999999997,175.47639999999996 L 273.70261999999997,175.41855000000004 L 277.68848,175.35799999999995 L 281.65406,175.29504999999995 L 285.59,175.22999999999996 L 292.77,175.11" fill="none" stroke="#4f5d75" stroke-width="1.3"  marker-end="url(#a4f5d75)"/>
-<path d="M 362.31,196.32 L 367.88277000000005,204.90371999999994 L 374.30616000000003,214.35095999999993 L 381.5277899999999,224.44284000000005 L 389.49528,234.96048 L 398.15625,245.685 L 407.45832,256.39752 L 417.34911,266.87916 L 427.77624000000003,276.91104 L 438.68733,286.27428 L 450.03,294.75 L 460.74974000000003,301.686691 L 471.96952000000016,308.12484799999993 L 483.57317999999987,314.07959700000004 L 495.44455999999997,319.566064 L 507.4675,324.599375 L 519.52584,329.194656 L 531.5034199999999,333.367033 L 543.28408,337.13163199999997 L 554.75166,340.503579 L 565.79,343.498 L 572.85,345.291" fill="none" stroke="#4f5d75" stroke-width="1.3"  marker-end="url(#a4f5d75)"/>
-<path d="M 357.47,196.32 L 364.9766600000001,213.95534399999994 L 374.8488800000001,235.12543199999993 L 387.08701999999994,258.85534800000005 L 401.69144,284.17017599999997 L 418.6625,310.09499999999997 L 438.00056,335.654904 L 459.70597999999995,359.87497199999996 L 483.77912000000003,381.780288 L 510.22034,400.395936 L 539.03,414.747 L 569.11091,424.19922199999996 L 600.2760800000001,429.597496 L 632.0461699999998,431.452134 L 663.9418400000001,430.273448 L 695.48375,426.57175 L 726.19256,420.857352 L 755.5889299999999,413.640566 L 783.19352,405.43170399999997 L 808.5269900000001,396.74107799999996 L 831.11,388.079 L 837.72,385.375" fill="none" stroke="#4f5d75" stroke-width="1.3"  marker-end="url(#a4f5d75)"/>
-<path d="M 403.29,173.8 L 417.84709000000004,173.7470399999999 L 433.4019200000002,173.69071999999994 L 449.7198299999999,173.63188000000008 L 466.56615999999997,173.57135999999997 L 483.70625,173.50999999999993 L 500.90544,173.44863999999995 L 517.9290699999999,173.38812000000001 L 534.5424800000001,173.32927999999998 L 550.51101,173.27295999999996 L 565.6,173.21999999999997 L 572.93,173.19" fill="none" stroke="#4f5d75" stroke-width="1.3"  marker-end="url(#a4f5d75)"/>
-<path d="M 676.8,195.47 L 690.59963,201.96661999999995 L 705.4302400000003,208.94815999999992 L 721.0484099999998,216.30014000000006 L 737.2107199999999,223.90807999999998 L 753.6737499999999,231.65749999999997 L 770.19408,239.43391999999997 L 786.52829,247.12286 L 802.4329600000001,254.60983999999996 L 817.6646700000001,261.78038 L 831.98,268.52 L 838.61,271.64" fill="none" stroke="#4f5d75" stroke-width="1.3"  marker-end="url(#a4f5d75)"/>
-<path d="M 387.89,127.49000000000001 L 389.4573700000001,128.69968999999998 L 391.0197600000001,129.92191999999994 L 392.5745899999999,131.15543000000008 L 394.11928,132.39896000000005 L 395.65125,133.65125000000006 L 397.16792000000004,134.91103999999996 L 398.66670999999997,136.17707000000001 L 400.14504,137.44808 L 401.60033,138.72280999999998 L 403.03,140.0 L 409.34370000000007,146.06564999999995 L 414.4988000000001,151.70199999999988 L 418.7952999999999,157.00415000000004 L 422.53319999999997,162.06719999999996 L 426.01249999999993,166.98624999999998 L 429.53319999999997,171.85639999999995 L 433.3952999999999,176.77275000000003 L 437.8988,181.83039999999997 L 443.3437,187.12444999999997 L 450.03,192.75 L 461.04598,201.06737999999996 L 472.52504000000016,209.11703999999992 L 484.35185999999993,216.88026 L 496.41112000000004,224.33831999999995 L 508.58750000000003,231.47249999999997 L 520.76568,238.26407999999998 L 532.83034,244.69434 L 544.66616,250.74455999999998 L 556.1578200000001,256.39602 L 567.19,261.63 L 573.77,264.66999999999996" fill="none" stroke="#4f5d75" stroke-width="1.3"  marker-end="url(#a4f5d75)"/>
-<rect x="50.007999999999996" y="84.0" width="110" height="44" rx="6" fill="#FFFFFF" stroke="#00143A" stroke-width="1.2"/>
-<text x="105.008" y="110.55" fill="#00143A" font-size="13" font-weight="700" font-family="Noto Sans KR" text-anchor="middle">웹 브라우저</text>
-<rect x="50.007999999999996" y="153.0" width="110" height="44" rx="6" fill="#FFFFFF" stroke="#00143A" stroke-width="1.2"/>
-<text x="105.008" y="179.55" fill="#00143A" font-size="13" font-weight="700" font-family="Noto Sans KR" text-anchor="middle">모바일 앱</text>
-<rect x="293.02" y="75.0" width="110" height="52" rx="6" fill="#FFFFFF" stroke="#00143A" stroke-width="1.2"/>
-<text x="348.02" y="99.0" fill="#00143A" font-size="13" font-weight="700" font-family="Noto Sans KR" text-anchor="middle">웹 서버</text>
-<text x="348.02" y="114.7" fill="#4f5d75" font-size="10" font-family="Noto Sans KR" text-anchor="middle">(정적 파일)</text>
-<rect x="293.02" y="152.0" width="110" height="44" rx="6" fill="#F9ECE7" stroke="#C2410C" stroke-width="2.2"/>
-<text x="348.02" y="178.55" fill="#00143A" font-size="13" font-weight="700" font-family="Noto Sans KR" text-anchor="middle">주문 API</text>
-<rect x="573.06" y="151.0" width="110" height="44" rx="6" fill="#FFFFFF" stroke="#00143A" stroke-width="1.2"/>
-<text x="628.06" y="177.55" fill="#00143A" font-size="13" font-weight="700" font-family="Noto Sans KR" text-anchor="middle">알림 작업자</text>
-<rect x="573.06" y="333.99699999999996" width="110" height="44" rx="6" fill="#E7F4EC" stroke="#2F7D4F" stroke-width="1.2"/>
-<rect x="579.06" y="339.99699999999996" width="20.439999999999998" height="14" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8"/><text x="589.28" y="350.99699999999996" fill="#5a6580" font-size="9" font-family="Noto Sans KR" text-anchor="middle">DB</text>
-<text x="628.06" y="360.54699999999997" fill="#00143A" font-size="13" font-weight="700" font-family="Noto Sans KR" text-anchor="middle">주문 DB</text>
-<rect x="557.02" y="265.0" width="142.07999999999998" height="44" rx="6" fill="#E7F4EC" stroke="#2F7D4F" stroke-width="1.2"/>
-<text x="628.06" y="291.55" fill="#00143A" font-size="13" font-weight="700" font-family="Noto Sans KR" text-anchor="middle">상품 이미지 버킷</text>
-<rect x="832.1" y="340.99699999999996" width="110" height="44" rx="6" fill="#FFFFFF" stroke="#00143A" stroke-width="1.2"/>
-<text x="887.1" y="367.54699999999997" fill="#00143A" font-size="13" font-weight="700" font-family="Noto Sans KR" text-anchor="middle">결제 서비스</text>
-<rect x="832.1" y="272.0" width="110" height="44" rx="6" fill="#FFFFFF" stroke="#00143A" stroke-width="1.2"/>
-<text x="887.1" y="298.55" fill="#00143A" font-size="13" font-weight="700" font-family="Noto Sans KR" text-anchor="middle">택배사 API</text>
-<rect x="84.51" y="34.0" width="41.0" height="14.850000000000001" fill="#FFFFFF"/>
-<text x="105.01" y="45.0" fill="#5a6580" font-size="11"  font-family="Noto Sans KR" text-anchor="middle">사용자</text>
-<rect x="447.855" y="25.0" width="80.38" height="14.850000000000001" fill="#FFFFFF"/>
-<text x="488.045" y="36.0" fill="#5a6580" font-size="11"  font-family="Noto Sans KR" text-anchor="middle">클라우드 서버</text>
-<rect x="607.56" y="215.0" width="41.0" height="14.850000000000001" fill="#FFFFFF"/>
-<text x="628.06" y="226.0" fill="#5a6580" font-size="11"  font-family="Noto Sans KR" text-anchor="middle">저장소</text>
-<rect x="852.405" y="222.0" width="69.38" height="14.850000000000001" fill="#FFFFFF"/>
-<text x="887.095" y="233.0" fill="#5a6580" font-size="11"  font-family="Noto Sans KR" text-anchor="middle">외부 서비스</text>
-<rect x="202.20803500000002" y="134.728295" width="53.8" height="13.5" fill="#FFFFFF"/>
-<text x="229.10803500000003" y="144.728295" fill="#4f5d75" font-size="10"  font-family="Noto Sans KR" text-anchor="middle">주문 요청</text>
-<rect x="188.5769" y="169.87599" width="53.8" height="13.5" fill="#FFFFFF"/>
-<text x="215.4769" y="179.87599" fill="#4f5d75" font-size="10"  font-family="Noto Sans KR" text-anchor="middle">주문 요청</text>
-<rect x="389.862675" y="265.8951" width="65.4" height="13.5" fill="#FFFFFF"/>
-<text x="422.562675" y="275.8951" fill="#4f5d75" font-size="10"  font-family="Noto Sans KR" text-anchor="middle">저장 · 조회</text>
-<rect x="444.84255" y="364.82763" width="53.8" height="13.5" fill="#FFFFFF"/>
-<text x="471.74255" y="374.82763" fill="#4f5d75" font-size="10"  font-family="Noto Sans KR" text-anchor="middle">결제 승인</text>
-<rect x="452.50584499999997" y="167.47931999999994" width="79.6" height="13.5" fill="#FFFFFF"/>
-<text x="492.305845" y="177.47931999999994" fill="#4f5d75" font-size="10"  font-family="Noto Sans KR" text-anchor="middle">주문 완료 사건</text>
-<rect x="735.033915" y="229.54570999999999" width="53.8" height="13.5" fill="#FFFFFF"/>
-<text x="761.933915" y="239.54570999999999" fill="#4f5d75" font-size="10"  font-family="Noto Sans KR" text-anchor="middle">배송 등록</text>
-<rect x="471.38149" y="214.60929" width="38.0" height="13.5" fill="#FFFFFF"/>
-<text x="490.38149" y="224.60929" fill="#4f5d75" font-size="10"  font-family="Noto Sans KR" text-anchor="middle">이미지</text>
+<rect x="32" y="43" width="146.02" height="173" rx="8" fill="#F3F7FD" stroke="#C9D8F0" stroke-width="1"/>
+<rect x="289.02" y="32" width="442.61" height="181" rx="8" fill="#F2F9F4" stroke="#C4E2CF" stroke-width="1"/>
+<rect x="571.03" y="221" width="175.18" height="173" rx="8" fill="#F6F3FC" stroke="#D6CCEE" stroke-width="1"/>
+<rect x="857.21" y="229" width="146.01" height="173" rx="8" fill="#FDF8EE" stroke="#EED9AE" stroke-width="1"/>
+<path d="M 160.01,107 L 307.02,100" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#a4f5d75)"/>
+<path d="M 160.01,107 L 307.02,173" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#a4f5d75)"/>
+<path d="M 160.01,176 L 307.02,173" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#a4f5d75)"/>
+<path d="M 417.02,173 L 602.8,354" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#a4f5d75)"/>
+<path d="M 372.36,195.24 L 380.8,213.26 L 391.89,234.94 L 405.57,259.22 L 421.81,285.06 L 440.58,311.4 L 461.84,337.19 L 485.55,361.4 L 511.68,382.97 L 540.18,400.85 L 571.03,414 L 602.07,421.98 L 634.05,426.41 L 666.5,427.73 L 698.98,426.37 L 731.04,422.78 L 762.22,417.41 L 792.08,410.7 L 820.17,403.1 L 846.03,395.04 L 869.21,386.97 L 876.04,384.44" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#a4f5d75)"/>
+<path d="M 417.02,173 L 603.62,172" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#a4f5d75)"/>
+<path d="M 658.62,194 L 930.22,271" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#a4f5d75)"/>
+<path d="M 362.02,126 L 658.62,263" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#a4f5d75)"/>
+<rect x="50.01" y="85" width="110" height="44" rx="6" fill="#FFFFFF" stroke="#00143A" stroke-width="1.2"/>
+<text x="105.01" y="111.55" fill="#00143A" font-size="13" font-family="Malgun Gothic" font-weight="700" text-anchor="middle">웹 브라우저</text>
+<rect x="50.01" y="154" width="110" height="44" rx="6" fill="#FFFFFF" stroke="#00143A" stroke-width="1.2"/>
+<text x="105.01" y="180.55" fill="#00143A" font-size="13" font-family="Malgun Gothic" font-weight="700" text-anchor="middle">모바일 앱</text>
+<rect x="307.02" y="74" width="110" height="52" rx="6" fill="#E7F4EC" stroke="#2F7D4F" stroke-width="1.2"/>
+<text x="362.02" y="98" fill="#00143A" font-size="13" font-family="Malgun Gothic" font-weight="700" text-anchor="middle">웹 서버</text>
+<text x="362.02" y="113.7" fill="#4f5d75" font-size="10" font-family="Malgun Gothic" text-anchor="middle">(정적 파일)</text>
+<rect x="307.02" y="151" width="110" height="44" rx="6" fill="#F9ECE7" stroke="#C2410C" stroke-width="2.2"/>
+<text x="362.02" y="177.55" fill="#00143A" font-size="13" font-family="Malgun Gothic" font-weight="700" text-anchor="middle">주문 API</text>
+<rect x="603.62" y="150" width="110" height="44" rx="6" fill="#FFFFFF" stroke="#00143A" stroke-width="1.2"/>
+<text x="658.62" y="176.55" fill="#00143A" font-size="13" font-family="Malgun Gothic" font-weight="700" text-anchor="middle">알림 작업자</text>
+<rect x="602.8" y="332" width="111.64" height="44" rx="6" fill="#E7F4EC" stroke="#2F7D4F" stroke-width="1.2"/>
+<rect x="608.8" y="338" width="22.82" height="14" rx="2" fill="none" stroke="#5a6580" stroke-width="0.8"/><text x="620.21" y="349" fill="#5a6580" font-size="9" font-family="Malgun Gothic" text-anchor="middle">DB</text>
+<text x="658.62" y="358.55" fill="#00143A" font-size="13" font-family="Malgun Gothic" font-weight="700" text-anchor="middle">주문 DB</text>
+<rect x="589.05" y="263" width="139.14" height="44" rx="6" fill="#E7F4EC" stroke="#2F7D4F" stroke-width="1.2"/>
+<text x="658.62" y="289.55" fill="#00143A" font-size="13" font-family="Malgun Gothic" font-weight="700" text-anchor="middle">상품 이미지 버킷</text>
+<rect x="875.22" y="340" width="110" height="44" rx="6" fill="#FFFFFF" stroke="#00143A" stroke-width="1.2"/>
+<text x="930.22" y="366.55" fill="#00143A" font-size="13" font-family="Malgun Gothic" font-weight="700" text-anchor="middle">결제 서비스</text>
+<rect x="875.22" y="271" width="110" height="44" rx="6" fill="#FFFFFF" stroke="#00143A" stroke-width="1.2"/>
+<text x="930.22" y="297.55" fill="#00143A" font-size="13" font-family="Malgun Gothic" font-weight="700" text-anchor="middle">택배사 API</text>
+<rect x="84.02" y="36" width="41.99" height="14.85" fill="#FFFFFF"/>
+<text x="105.01" y="47" fill="#5a6580" font-size="11" font-family="Malgun Gothic" text-anchor="middle">사용자</text>
+<rect x="470.34" y="25" width="79.96" height="14.85" fill="#FFFFFF"/>
+<text x="510.33" y="36" fill="#5a6580" font-size="11" font-family="Malgun Gothic" text-anchor="middle">클라우드 서버</text>
+<rect x="637.63" y="214" width="41.99" height="14.85" fill="#FFFFFF"/>
+<text x="658.62" y="225" fill="#5a6580" font-size="11" font-family="Malgun Gothic" text-anchor="middle">저장소</text>
+<rect x="895.9" y="222" width="68.63" height="14.85" fill="#FFFFFF"/>
+<text x="930.22" y="233" fill="#5a6580" font-size="11" font-family="Malgun Gothic" text-anchor="middle">외부 서비스</text>
+<rect x="207.1" y="134" width="52.82" height="13.5" fill="#FFFFFF"/>
+<text x="233.51" y="144" fill="#4f5d75" font-size="10" font-family="Malgun Gothic" text-anchor="middle">주문 요청</text>
+<rect x="207.1" y="168.5" width="52.82" height="13.5" fill="#FFFFFF"/>
+<text x="233.51" y="178.5" fill="#4f5d75" font-size="10" font-family="Malgun Gothic" text-anchor="middle">주문 요청</text>
+<rect x="480.34" y="257.5" width="59.14" height="13.5" fill="#FFFFFF"/>
+<text x="509.91" y="267.5" fill="#4f5d75" font-size="10" font-family="Malgun Gothic" text-anchor="middle">저장 · 조회</text>
+<rect x="548.73" y="409.05" width="52.82" height="13.5" fill="#FFFFFF"/>
+<text x="575.14" y="419.05" fill="#4f5d75" font-size="10" font-family="Malgun Gothic" text-anchor="middle">결제 승인</text>
+<rect x="471.8" y="166.5" width="77.04" height="13.5" fill="#FFFFFF"/>
+<text x="510.32" y="176.5" fill="#4f5d75" font-size="10" font-family="Malgun Gothic" text-anchor="middle">주문 완료 사건</text>
+<rect x="768.01" y="226.5" width="52.82" height="13.5" fill="#FFFFFF"/>
+<text x="794.42" y="236.5" fill="#4f5d75" font-size="10" font-family="Malgun Gothic" text-anchor="middle">배송 등록</text>
+<rect x="490.87" y="188.5" width="38.9" height="13.5" fill="#FFFFFF"/>
+<text x="510.32" y="198.5" fill="#4f5d75" font-size="10" font-family="Malgun Gothic" text-anchor="middle">이미지</text>
 </svg>

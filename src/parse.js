@@ -1,0 +1,58 @@
+// 구조에서의 위치: index.js 가 부른다. PlantUML(.puml) 글을 읽어 그림 자료(P)로 바꾼다. Python 판 combo_diagram.py 의 parse · parse_activity 와 같은 문법.
+// 순서 그림(participant · alt/opt · note over), 유스케이스 · 구성(actor · usecase · rectangle 묶음 · database · 화살표), 판정(:글; · if/else/endif).
+const DECL = /^(actor|participant|usecase|rectangle|component|node|database|boundary|control|entity|collections|queue)\s+(?:"([^"]+)"|(\S+))(?:\s+as\s+(\w+))?\s*(#[0-9A-Fa-f]{6}|#\w+)?\s*(\{)?\s*$/;
+const ARROW = /^(\w+)\s*([-.]+)(?:\[(#[0-9A-Fa-f]{6})\])?([-.]*)>\s*(\w+)\s*(?::\s*(.*))?$/;
+export function splitName(s) { s = s.replace(/\\n/g, "\n"); const i = s.indexOf("\n"); return i < 0 ? [s.trim(), ""] : [s.slice(0, i).trim(), s.slice(i + 1).trim().replace(/\n/g, " ")]; }
+export const isActivity = src => /^\s*(start|if\s*\(|:.*;)/m.test(src) && !src.includes("participant");
+export function parse(src) {
+  const P = { title: "", parts: {}, order: [], steps: [], edges: [], clusters: [], lr: false, seq: false, unknown: [] }; const stack = [];
+  for (const raw of src.split(/\r?\n/)) {
+    const l = raw.trim();
+    if (!l || l.startsWith("'") || l.startsWith("skinparam") || l.startsWith("@")) continue;
+    if (l.startsWith("title ")) { P.title = l.slice(6).trim(); continue; }
+    if (l === "left to right direction") { P.lr = true; continue; }
+    let m = l.match(DECL);
+    if (m) {
+      const [, k, q, bare, alias0, col, brace] = m; const label = q || bare; const alias = alias0 || bare || q;
+      if (brace && k === "rectangle") { const c = { id: alias, label: splitName(label)[0], nodes: [] }; P.clusters.push(c); stack.push(c); continue; }
+      const [nm, sub] = splitName(label);
+      P.parts[alias] = { kind: k, name: nm, sub, accent: !!col && k !== "actor" }; P.order.push(alias);
+      if (stack.length) stack[stack.length - 1].nodes.push(alias);
+      continue;
+    }
+    if (l === "}" && stack.length) { stack.pop(); continue; }
+    if ((m = l.match(/^(alt|opt|loop|group|par|critical|break)\b\s*(.*)$/))) { P.steps.push([m[1] === "opt" ? "opt" : "alt", m[2].trim() || m[1]]); continue; }
+    if ((m = l.match(/^else\b\s*(.*)$/))) { P.steps.push(["else", m[1].trim()]); continue; }
+    if (l === "end") { P.steps.push(["end"]); continue; }
+    if ((m = l.match(/^note\s+over\s+(\w+)\s*(?:,\s*(\w+))?\s*:\s*(.*)$/))) { P.steps.push(["note", m[1], m[2] || m[1], m[3].trim()]); continue; }
+    if ((m = l.match(ARROW))) {
+      const [, a, d1, col, d2, b, t] = m; const s = d1 + d2;
+      // 순서 그림은 -- 가 응답(점선), 유스케이스 · 구성 그림은 . 이 점선
+      P.edges.push({ a, b, t: (t || "").trim(), dashSeq: s.includes("--") || s.includes("."), dashGraph: s.includes("."), col: col || null });
+      P.steps.push(["msg", P.edges.length - 1]); continue;
+    }
+    P.unknown.push(l);
+  }
+  P.seq = Object.values(P.parts).some(p => p.kind === "participant") || P.steps.some(s => ["alt", "opt", "else"].includes(s[0]));
+  return P;
+}
+export function parseActivity(src, yes) {
+  // yes: 「else 없는 if」의 이어지는 흐름에 붙일 말(한국어 글이면 「예」, 아니면 "yes")
+  const P = { title: "", parts: {}, order: [], steps: [], edges: [], clusters: [], lr: false, seq: false, unknown: [] };
+  let pend = [], first = true, n = 0; const stack = [];
+  const add = (kind, name, col) => { const a = "n" + (++n); P.parts[a] = { kind, name, sub: "", accent: false, col: col || null }; P.order.push(a);
+    for (const [s, lab] of pend) P.edges.push({ a: s, b: a, t: lab || "", dashSeq: false, dashGraph: false, col: null }); return a; };
+  for (const raw of src.split(/\r?\n/)) {
+    const l = raw.trim(); let m;
+    if (!l || l.startsWith("'") || l.startsWith("@") || l.startsWith("skinparam") || l === "start") continue;
+    if (l.startsWith("title ")) { P.title = l.slice(6).trim(); continue; }
+    if (l === "left to right direction") { P.lr = true; continue; }
+    if ((m = l.match(/^:(.*);\s*(?:<<(#[0-9A-Fa-f]{6})>>)?\s*$/))) { const a = add(first ? "start" : "action", m[1].trim(), m[2]); first = false; pend = [[a, null]]; continue; }
+    if ((m = l.match(/^if\s*\((.*)\)\s*then\s*(?:\((.*)\))?\s*$/))) { const a = add("diamond", m[1].trim()); stack.push({ d: a, ends: [], else: false }); pend = [[a, m[2]]]; continue; }
+    if ((m = l.match(/^else\s*(?:\((.*)\))?\s*$/)) && stack.length) { const f = stack[stack.length - 1]; f.ends.push(...pend); f.else = true; pend = [[f.d, m[1]]]; continue; }
+    if (l === "endif" && stack.length) { const f = stack.pop(); pend = [...f.ends, ...pend]; if (!f.else) pend.push([f.d, yes]); continue; }
+    if (["stop", "end", "kill", "detach"].includes(l)) { pend = []; continue; }
+    P.unknown.push(l);
+  }
+  return P;
+}
