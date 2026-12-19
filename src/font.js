@@ -109,18 +109,19 @@ export function defaultFontName() {
 }
 export function findFaces(name) {
   // 이름이 같은 글꼴의 보통 · 굵게 [file, off]. 이름은 모든 언어의 이름과 비교한다(Windows 는 「맑은 고딕」처럼 현지 이름을 돌려준다)
-  const key = name.toLowerCase(); let reg = null, bold = null, eng = name;
+  // 보통 굵기를 먼저 고른다: 이름에 굵기가 없는 다른 굵기(ExtraLight 등)는 보통이 없을 때만 쓴다(ubuntu 에서 DejaVuSans-ExtraLight 를 고르던 것, 2026-12-19)
+  const key = name.toLowerCase(); let reg = null, bold = null, eng = name, exact = false;
   for (const f of fontFiles()) {
     let offs; try { offs = faces(f); } catch { continue; }
     for (const off of offs) {
       let fi; try { fi = fontInfo(f, off); } catch { continue; }
       if (!fi.all.has(key)) continue;
       eng = fi.family || eng; const s = fi.style.toLowerCase();
-      if (["regular", "normal", "book", "roman"].includes(s) && !reg) reg = [f, off];
+      if (["regular", "normal", "book", "roman"].includes(s) && !exact) { reg = [f, off]; exact = true; }
       else if (s === "bold" && !bold) bold = [f, off];
       else if (!reg && !s.includes("italic") && !s.includes("bold")) reg = [f, off];
     }
-    if (reg && bold) break;
+    if (exact && bold) break;
   }
   return { name: eng, reg, bold };
 }
