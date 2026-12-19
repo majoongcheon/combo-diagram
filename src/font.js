@@ -109,27 +109,43 @@ export function defaultFontName() {
 }
 export function findFaces(name) {
   // 이름이 같은 글꼴의 보통 · 굵게 [file, off]. 이름은 모든 언어의 이름과 비교한다(Windows 는 「맑은 고딕」처럼 현지 이름을 돌려준다)
-  const key = name.toLowerCase(); let reg = null, bold = null, eng = name;
+  // 보통 굵기를 먼저 고른다: 이름에 굵기가 없는 다른 굵기(ExtraLight 등)는 보통이 없을 때만 쓴다(ubuntu 에서 DejaVuSans-ExtraLight 를 고르던 것, 2026-12-19)
+  const key = name.toLowerCase(); let reg = null, bold = null, eng = name, exact = false;
   for (const f of fontFiles()) {
     let offs; try { offs = faces(f); } catch { continue; }
     for (const off of offs) {
       let fi; try { fi = fontInfo(f, off); } catch { continue; }
       if (!fi.all.has(key)) continue;
       eng = fi.family || eng; const s = fi.style.toLowerCase();
-      if (["regular", "normal", "book", "roman"].includes(s) && !reg) reg = [f, off];
+      if (["regular", "normal", "book", "roman"].includes(s) && !exact) { reg = [f, off]; exact = true; }
       else if (s === "bold" && !bold) bold = [f, off];
       else if (!reg && !s.includes("italic") && !s.includes("bold")) reg = [f, off];
     }
-    if (reg && bold) break;
+    if (exact && bold) break;
   }
   return { name: eng, reg, bold };
 }
 const est = ch => { const c = ch.codePointAt(0); return (c >= 0x1100 && !(c >= 0x2000 && c < 0x2e80)) ? 1.0 : 0.58; };
-export function resolveFont(name, file) {
+// 그림에 한글이 있는데 기본 글꼴에 한글이 없을 때(Linux 의 DejaVu Sans · macOS 의 Helvetica) 차례로 찾는 한글 글꼴
+const HANGUL_FONTS = ["Noto Sans CJK KR", "Noto Sans KR", "Apple SD Gothic Neo", "NanumGothic", "Nanum Gothic", "Malgun Gothic", "Source Han Sans KR", "UnDotum", "Baekmuk Gulim"];
+const hasHangul = r => { try { return !!(r.reg && new Face(...r.reg).gid(0xAC00)); } catch { return false; } };
+function hangulDefault() {
+  // fontconfig 가 있으면 한국어 sans-serif 를 먼저 묻고, 없거나 한글이 없으면 이름 목록을 본다
+  const names = [];
+  try { const s = execFileSync("fc-match", ["-f", "%{family[0]}", "sans-serif:lang=ko"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); if (s) names.push(s); } catch {}
+  for (const n of [...names, ...HANGUL_FONTS]) { const r = findFaces(n); if (hasHangul(r)) return r; }
+  return null;
+}
+export function resolveFont(name, file, sample = "") {
   // → { name: 그림에 쓸 영문 글꼴 이름, cw: 글자 폭 함수(em), files: PNG 에 넘길 파일, src: 설명, missing: 글꼴에 없던 글자 }
+  // sample: 그림 글 전체. 글꼴을 정하지 않았고 한글이 있는데 기본 글꼴에 한글이 없으면 한글 글꼴을 고른다(Linux · macOS 시험, 2026-12-19)
   let reg = null, bold = null;
   if (file) { const off = faces(file)[0]; reg = [file, off]; name = name || fontInfo(file, off).family; }
-  else { const r = findFaces(name || defaultFontName()); name = r.name; reg = r.reg; bold = r.bold; }
+  else {
+    let r = findFaces(name || defaultFontName());
+    if (!name && /[가-힣]/.test(sample) && !hasHangul(r)) r = hangulDefault() || r;
+    name = r.name; reg = r.reg; bold = r.bold;
+  }
   const fr = reg ? new Face(...reg) : null, fb = bold ? new Face(...bold) : null;
   const cache = new Map(), missing = new Set();
   const cw = ch => {

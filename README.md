@@ -34,12 +34,12 @@ A general-user review (students · office workers) is in [docs/reviews](docs/rev
   **자동 배치** — 순서 그림은 글 길이로 간격을 정하고, 나머지는 Graphviz(WebAssembly 로 함께 들어 있어 따로 설치하지 않음)가 배치합니다.
 - **Self-check report** — each render returns fill ratio, small text, overflow, label overlap and ignored syntax, so an AI can fix the text and render again without looking at images.
   **스스로 검사** — 그릴 때마다 채움 비율 · 작은 글자 · 넘침 · 글 겹침 · 무시한 문법을 글로 돌려줘, AI 가 그림을 보지 않고도 고쳐 다시 그립니다.
-- **Small install** — Node.js 18+ and about 5.5 MB of packages. Uses this PC's default UI font; no font files are bundled.
-  **가벼운 설치** — Node.js 18 이상과 패키지 약 5.5MB. 글꼴은 이 PC 의 기본 글꼴을 쓰고, 글꼴 파일을 함께 넣지 않습니다.
+- **Small install** — Node.js 20+ and about 5.5 MB of packages. Uses this PC's default UI font; no font files are bundled.
+  **가벼운 설치** — Node.js 20 이상과 패키지 약 5.5MB. 글꼴은 이 PC 의 기본 글꼴을 쓰고, 글꼴 파일을 함께 넣지 않습니다.
 
 ## Install · 설치
 
-Requires [Node.js](https://nodejs.org) 18 or later. · [Node.js](https://nodejs.org) 18 이상이 필요합니다.
+Requires [Node.js](https://nodejs.org) 20 or later (Node 18 stops with a clear error). · [Node.js](https://nodejs.org) 20 이상이 필요합니다(18 에서는 알림을 내고 멈춥니다).
 
 ```
 git clone --depth 1 https://github.com/majoongcheon/combo-diagram.git
@@ -97,7 +97,7 @@ Tools · 도구:
 ```
 node bin/cli.js a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT]
   [--size fit|grow] [--min-pt 1.0] [--font NAME] [--font-file PATH]
-  [--color rich|plain] [--splines auto|ortho|spline|polyline] [--lines connector|route] [--layout builtin|plantuml] [--no-png]
+  [--color rich|plain] [--splines auto|ortho|spline|polyline] [--lines connector|route] [--layout builtin|plantuml] [--palette spec_lock.md|colors.json] [--no-png]
 ```
 
 | Option | Meaning · 뜻 |
@@ -106,6 +106,7 @@ node bin/cli.js a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT
 | `--size grow` | Enlarge the slide so 1 px ≥ `--min-pt` pt (for big diagrams, e.g. [fit](examples/output/size/fit/big_admin.png) vs [grow](examples/output/size/grow/big_admin.png)) · 큰 그림은 슬라이드를 키움 |
 | `--color plain` | One color instead of role colors · 역할별 색 대신 단색 |
 | `--lines route` | Keep Graphviz routes instead of glued connectors · 붙는 연결선 대신 Graphviz 경로 |
+| `--palette FILE` | Colors from a slide-master `spec_lock.md` or a `.json` (see below) · 덱 색표 쓰기(아래) |
 
 ## Syntax · 문법
 
@@ -124,12 +125,49 @@ See [src/guide.md](src/guide.md) (the same text the `diagram_guide` tool returns
   기본은 이 PC 의 기본 글꼴입니다(Windows 는 시스템 메시지 글꼴, 예: 맑은 고딕 · Segoe UI / Linux 는 fontconfig sans-serif / macOS 는 Helvetica). 상자 크기는 그 글꼴 파일에서 잰 글자 폭으로 정합니다.
 - Another font: `--font "Noto Sans KR"` (MCP: `font`). A font file that is not installed: `--font-file path.otf` (MCP: `font_file`).
   다른 글꼴: `--font "Noto Sans KR"`(MCP 는 `font`). 설치하지 않은 글꼴 파일: `--font-file 파일.otf`(MCP 는 `font_file`).
+- Linux / macOS: if the diagram has Korean and the default font has none (DejaVu Sans, Helvetica), an installed Korean font is used instead (fontconfig `sans-serif:lang=ko`, then Noto Sans CJK KR, Noto Sans KR, Apple SD Gothic Neo, NanumGothic …).
+  Linux · macOS: 그림에 한글이 있는데 기본 글꼴에 한글이 없으면 설치된 한글 글꼴을 대신 씁니다.
 - If the font lacks some characters (e.g. Korean in Segoe UI), the report says so and the PNG uses another installed font for them.
   글꼴에 없는 글자(예: Segoe UI 의 한글)가 있으면 보고에 나오고, PNG 는 그 글자만 다른 설치된 글꼴로 그립니다.
 - A pptx stores only the font name. If the recipient lacks it, PowerPoint substitutes; change it once with Design › Fonts.
   pptx 에는 글꼴 이름만 들어갑니다. 받는 PC 에 없으면 PowerPoint 가 다른 글꼴로 보여 주며, 디자인 › 글꼴에서 한 번에 바꿀 수 있습니다.
 - Need a free font that covers Korean / CJK? · 한글을 담은 무료 글꼴이 필요하면: [Noto Sans KR](https://fonts.google.com/noto/specimen/Noto+Sans+KR) (SIL OFL). Install — Windows: right-click the .otf/.ttf › Install · macOS: double-click › Install Font · Linux: copy to `~/.local/share/fonts` and run `fc-cache -f`.
   설치 — Windows: 글꼴 파일 오른쪽 클릭 › 설치 · macOS: 두 번 눌러 › 서체 설치 · Linux: `~/.local/share/fonts` 에 복사 후 `fc-cache -f`.
+
+## Colors from your deck · 덱 색표 쓰기 — v0.5.0
+
+To match the slides around the diagrams, give a color table instead of the built-in colors. Accepted: a slide-master `spec_lock.md` (its `## colors` lines such as `- primary: #00143A`) or a `.json` of role colors.
+그림 둘레 슬라이드와 색을 맞추려면 내장 색 대신 색표를 줍니다. slide-master 의 `spec_lock.md`(`## colors` 절의 `- primary: #00143A` 같은 줄) 또는 역할 색을 적은 `.json` 을 받습니다.
+
+| Setting · 설정 | Where · 어디에 |
+|---|---|
+| `--palette path/spec_lock.md` | CLI |
+| `palette: "/abs/spec_lock.md"` | MCP `render_diagram` |
+| `COMBO_PALETTE=/abs/colors.json` | environment variable · 환경 변수 (MCP: `-e COMBO_PALETTE=…`) |
+
+- SVG, PNG and pptx use the same colors; the pptx theme colors are set too, so PowerPoint's color picker offers them. Each call starts again from the built-in colors (the MCP server keeps running).
+  SVG · PNG · pptx 가 같은 색을 쓰고, pptx 테마 색도 바꿔 PowerPoint 색 고르기 칸에 나옵니다. 호출마다 내장 색에서 다시 시작합니다.
+- The report says how many roles came from the table and which kept the built-in color, e.g. `palette: spec_lock.md (24 of 26 roles; default kept: ai_fill, ai_line)`. An unreadable file, bad JSON, unknown role or a value that is not `#RRGGBB` is reported and the built-in color is used.
+  보고에 가져온 역할 수와 내장 색으로 남은 역할이 나옵니다. 읽지 못한 파일 · 깨진 JSON · 모르는 역할 · `#RRGGBB` 가 아닌 값은 보고에 적고 내장 색을 씁니다.
+
+| Role · 역할 (JSON key) | From spec_lock.md (first found) · spec_lock.md 에서 | Used for · 쓰는 곳 |
+|---|---|---|
+| `ink` | text → primary | 글자 · 선 · 상자 테두리 |
+| `muted` | text_secondary | 흐린 글자 |
+| `soft` | text_secondary | 외부 액터 선 |
+| `accent` | warn → orange_ink | 강조 상자 선 · 붉은 계열 선 |
+| `link` | accent | 파란 계열 선 |
+| `accent_fill` | warn_soft → orange_soft | 강조 상자 채움 |
+| `ext_fill` | secondary_bg | 외부 액터 채움 |
+| `zone_fill` / `zone_line` | secondary_bg / border | 영역 기본 |
+| `grid` | border_strong | 보조선 |
+| `user_fill` / `user_line` | blue_soft / accent | 사람 |
+| `store_fill` / `store_line` | green_soft / green | 저장소 |
+| `ai_fill` / `ai_line` | (none · 없음) | 모델 · AI |
+| `zone1_fill` / `zone1_line` … `zone4_fill` / `zone4_line` | blue_soft / blue_line, green_…, teal_…, orange_… | 영역 색 4가지 |
+| `decision_fill` / `decision_line` | orange_soft / orange_ink | 판정 마름모 |
+
+JSON example · JSON 예: `{ "ink": "#00143A", "link": "#1457A8", "accent": "#C2410C", "user_fill": "#EEF3FA" }` — roles not given keep the built-in color · 주지 않은 역할은 내장 색.
 
 ## PlantUML layout · SVG input · PlantUML 배치 · SVG 입력 (class · state · ERD · mindmap · activity)
 
@@ -178,10 +216,10 @@ PlantUML 이 관계(연결 · 묶음 · 반복)를 더 잘 배치하므로, 설�
 - Default stays `builtin` · 기본값은 `builtin`(내장 배치) 그대로입니다.
 - Sequence diagrams keep the built-in layout (same look, tuned text spacing). Every other diagram goes to PlantUML, so any PlantUML syntax works (class, state, package, loops, swimlanes …).
   순서 그림은 내장 배치를 씁니다(모양이 같고 글자 간격을 맞춰 둠). 나머지는 모두 PlantUML 로 보내 PlantUML 문법을 다 쓸 수 있습니다.
-- PlantUML is found by `PLANTUML_JAR` → `PLANTUML_HOME/plantuml.jar` → `%LOCALAPPDATA%/Programs/PlantUML/plantuml.jar`; Java by `JAVA` → `jre/` next to the jar → `JAVA_HOME` → `java` on PATH; then a `plantuml` command on PATH. Graphviz: `GRAPHVIZ_DOT` (Windows default path is tried).
+- PlantUML is found by `PLANTUML_JAR` → `PLANTUML_HOME/plantuml.jar` → `%LOCALAPPDATA%/Programs/PlantUML/plantuml.jar` → `/usr/share/plantuml/plantuml.jar`, `/usr/share/java/plantuml.jar` (Linux packages) → `/opt/homebrew` or `/usr/local` `opt/plantuml/libexec/plantuml.jar` (macOS Homebrew); Java by `JAVA` → `jre/` next to the jar → `JAVA_HOME` → `java` on PATH; then a `plantuml` command on PATH (old versions that exit non-zero on `-version`, such as Debian's 1.2020, are accepted). Graphviz: `GRAPHVIZ_DOT` (Windows default path is tried).
   PlantUML · Java · Graphviz 를 위 순서로 찾습니다.
-- If PlantUML is missing or reports an error, the built-in layout is used and the report says why (with the PlantUML error line). The first report line shows which layout ran.
-  PlantUML 이 없거나 오류를 내면 내장 배치로 그리고 보고에 까닭(오류 줄 번호)을 적습니다. 보고 첫 줄에 어떤 배치를 썼는지 나옵니다.
+- If PlantUML is missing or reports an error, the built-in layout is used and the report says why (with the PlantUML error line). The first report line shows the version and which layout ran (`combo-diagram 0.5.0 · layout: plantuml`).
+  PlantUML 이 없거나 오류를 내면 내장 배치로 그리고 보고에 까닭(오류 줄 번호)을 적습니다. 보고 첫 줄에 판 번호와 어떤 배치를 썼는지 나옵니다.
 - The PlantUML SVG is kept as `<name>.plantuml.svg` next to the output. `title` becomes the slide title, not part of the picture. Colors given in the .puml (`#FBEAE5`, `<<#EEEEEE>>`) map to combo's accent / gray styles.
   PlantUML SVG 는 `<이름>.plantuml.svg` 로 남깁니다. `title` 은 그림이 아니라 슬라이드 제목이 됩니다. .puml 에 준 색은 combo 의 강조 · 회색 스타일로 옮깁니다.
 - Nothing is sent outside the PC (PlantUML runs locally; online servers are not used). · PC 밖으로 아무것도 보내지 않습니다(온라인 서버를 쓰지 않음).
@@ -225,7 +263,9 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
   v0.4.0 `--layout plantuml`: 예제 6개(PlantUML 배치 4 · 순서 그림 내장 2), PlantUML 없음 → 내장 배치 + 보고, 문법 오류 → 내장 배치 + 오류 줄, 기본값 출력은 v0.3.0 과 20개 입력(71 파일) 바이트 동일.
 - Windows 11, Node.js 26: examples above, MCP over stdio (initialize, tools/list, repeated tools/call), pptx opened with python-pptx and rendered with IeumOffice.
 - PlantUML SVG input (PlantUML 1.2026.10): class, state, ERD, activity with swimlanes / while / fork, mindmap — boxes and glued lines counted against the .puml, pptx rendered with IeumOffice; existing .puml outputs byte-identical to v0.2.0.
-- Not yet tested: macOS, Linux, opening in PowerPoint itself, Claude Desktop. · 아직 시험하지 않음: macOS · Linux · PowerPoint 에서 직접 열기 · Claude Desktop.
+- v0.5.0 `npm test` (test/smoke.mjs — report first line, files, pptx, PlantUML syntax error, palette spec_lock.md / JSON / broken file / reset between calls, Korean font, MCP):
+  Windows 11 Node 26 (PlantUML 1.2026.10) · Docker `node:20-bookworm-slim` (no PlantUML, no fonts: builtin and missing) · `node:22-bookworm-slim` + Debian `plantuml` 1.2020 + `fonts-noto-cjk` (PlantUML layout, Noto Sans CJK KR chosen) · `node:18` stops with the Node 20 message. Default output on Windows byte-identical to v0.4.1 (6 examples, builtin and plantuml). macOS · Linux · Windows × Node 20 · 22 also run in GitHub Actions (`.github/workflows/test.yml`).
+- Not yet tested: opening in PowerPoint itself, Claude Desktop. · 아직 시험하지 않음: PowerPoint 에서 직접 열기 · Claude Desktop.
 
 ## Credits · 출처
 

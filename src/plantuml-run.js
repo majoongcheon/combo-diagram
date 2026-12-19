@@ -1,12 +1,14 @@
 // 구조에서의 위치: index.js 가 부른다. 설정(layout: plantuml)일 때 PC 에 있는 PlantUML 로 .puml 을 SVG 로 배치한다. PlantUML 이 없으면 null 을 돌려주고 index.js 는 내장 배치로 그린다.
-// 찾는 순서: PLANTUML_JAR → PLANTUML_HOME/plantuml.jar → (Windows) %LOCALAPPDATA%/Programs/PlantUML/plantuml.jar, Java 는 JAVA → jar 옆 jre → JAVA_HOME → PATH 의 java, 그다음 PATH 의 plantuml 명령.
+// 찾는 순서: PLANTUML_JAR → PLANTUML_HOME/plantuml.jar → (Windows) %LOCALAPPDATA%/Programs/PlantUML/plantuml.jar → (Linux) /usr/share/plantuml · /usr/share/java → (macOS Homebrew) /opt/homebrew · /usr/local, Java 는 JAVA → jar 옆 jre → JAVA_HOME → PATH 의 java, 그다음 PATH 의 plantuml 명령.
 import fs from "fs"; import path from "path"; import { spawnSync } from "child_process";
 let FOUND;
-const ok = (cmd, args) => { try { const r = spawnSync(cmd, args, { timeout: 20000, windowsHide: true }); return r.status === 0; } catch { return false; } };
+// 실행되면 참. 옛 PlantUML(예: Debian 의 1.2020)은 -version 에 종료 코드 250 을 돌려주므로 출력 글도 본다
+const ok = (cmd, args) => { try { const r = spawnSync(cmd, args, { timeout: 20000, windowsHide: true }); return r.status === 0 || /PlantUML version|version "?\d/i.test(String(r.stdout || "") + String(r.stderr || "")); } catch { return false; } };
 export function findPlantuml() {
   if (FOUND !== undefined) return FOUND;
   const env = process.env, exe = process.platform === "win32" ? ".exe" : "";
-  const jars = [env.PLANTUML_JAR, env.PLANTUML_HOME && path.join(env.PLANTUML_HOME, "plantuml.jar"), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, "Programs", "PlantUML", "plantuml.jar")].filter(Boolean);
+  const jars = [env.PLANTUML_JAR, env.PLANTUML_HOME && path.join(env.PLANTUML_HOME, "plantuml.jar"), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, "Programs", "PlantUML", "plantuml.jar"),
+    "/usr/share/plantuml/plantuml.jar", "/usr/share/java/plantuml.jar", "/opt/homebrew/opt/plantuml/libexec/plantuml.jar", "/usr/local/opt/plantuml/libexec/plantuml.jar"].filter(Boolean);
   const jar = jars.find(f => fs.existsSync(f));
   if (jar) {
     const javas = [env.JAVA, path.join(path.dirname(jar), "jre", "bin", "java" + exe), env.JAVA_HOME && path.join(env.JAVA_HOME, "bin", "java" + exe)].filter(f => f && fs.existsSync(f));
