@@ -119,14 +119,32 @@ combo-diagram lays out only sequence, use case / architecture and simple decisio
 combo-diagram 이 직접 배치하는 그림은 순서 · 유스케이스 · 구성 · 단순 판정 그림입니다. 그 밖의 그림은 **PlantUML** 이 배치해 SVG 로 내보내고, 그 SVG 를 combo-diagram 에 줍니다. PlantUML 의 위치는 그대로 두고 combo 스타일의 고칠 수 있는 PowerPoint 도형 · 붙는 연결선으로 다시 그립니다.
 
 **Why this way · 이렇게 하는 이유**
+
+Why PlantUML can draw what combo-diagram cannot · combo-diagram 이 못 그리는 것을 PlantUML 이 그리는 까닭:
+
+| | combo-diagram | PlantUML |
+|---|---|---|
+| Syntax · 읽는 문법 | A small subset (`src/parse.js`, ~60 lines): 12 declaration words, `A -> B` arrows, `alt / opt / note over`, `:step;` and `if / else / endif` · 선언 낱말 12개 · 화살표 · alt/opt/note · 판정 줄만 | A full parser per diagram type (class, state, ERD, activity, mindmap, gantt, salt, …) · 그림 종류마다 문법 읽기가 따로 있음 |
+| Layout · 배치 | Two methods: text-width spacing for sequence, and Graphviz for everything else as plain boxes and arrows · 순서 그림은 글자 길이, 나머지는 Graphviz 에 「상자와 화살표」로만 | A layout per type: class compartments and nested states on top of Graphviz, a dedicated activity engine (loop-back lines, swimlane columns, fork / join bars), mindmap and gantt engines · 그림마다 전용 배치(활동 그림은 Graphviz 가 아닌 전용 엔진) |
+| Output · 결과 | Editable PowerPoint shapes, glued connectors, role colors, check report · 고칠 수 있는 도형 · 붙는 연결선 · 역할 색 · 검사 보고 | Image only (SVG / PNG); boxes cannot be edited in PowerPoint · 그림 파일뿐, PowerPoint 에서 상자를 고칠 수 없음 |
+
+So each does the part it is good at: **PlantUML lays out, combo-diagram turns the result into editable, styled, checked slides.**
+그래서 잘하는 일을 나눕니다: **배치는 PlantUML, 고칠 수 있는 도형 · 스타일 · 검사는 combo-diagram.**
+
+- Adding these diagram types to combo-diagram directly would differ in cost: `package {}`, `cloud`, reverse arrows are small syntax additions; class compartments need a new box shape; activity loops, swimlanes and fork need a new layout engine — rebuilding PlantUML. Reading PlantUML's SVG reuses that work instead.
+  combo-diagram 에 직접 더하면 비용이 다릅니다: `package {}` · `cloud` · 역방향 화살표는 문법만, class 속성 칸은 새 상자 모양, 활동 그림의 반복 · 칸 · fork 는 새 배치 엔진(= PlantUML 을 다시 만드는 일)이 필요합니다. SVG 를 읽으면 PlantUML 이 이미 한 일을 그대로 씁니다.
 - combo-diagram stays install-free (Node only). PlantUML needs Java (~150 MB with a JRE); only people who need these diagram types install it.
   combo-diagram 은 설치할 것 없이(Node 만) 그대로 둡니다. PlantUML 은 Java 가 필요해(JRE 포함 약 150 MB) 이 그림들이 필요한 사람만 설치합니다.
-- PlantUML already lays out dozens of diagram types well; rewriting those layouts would be a second, worse PlantUML. Reading its SVG reuses that work.
-  PlantUML 은 수십 가지 그림을 이미 잘 배치합니다. 그 배치를 다시 만들면 더 못한 PlantUML 이 하나 더 생길 뿐이라, SVG 를 읽어 그 결과를 그대로 씁니다.
 - The SVG can come from any PC (or a colleague): the PC that makes slides needs no Java. Nothing is sent to a server — use a local PlantUML, not the public online server, for private diagrams.
   SVG 는 다른 PC(동료)에서 만들어도 됩니다. 슬라이드를 만드는 PC 에는 Java 가 없어도 됩니다. 아무것도 서버로 보내지 않습니다. 공개하면 안 되는 그림은 공개 온라인 서버가 아니라 내 PC 의 PlantUML 로 만드세요.
 - PlantUML SVG marks boxes (`entity`) and arrows (`link`, with both end boxes) for class, state, ERD, use case and component diagrams, so arrows become glued connectors. Activity and mindmap SVGs have no such marks; boxes are recognised by shape and line ends are matched to box edges.
   PlantUML SVG 는 class · 상태 · ERD · 유스케이스 · 구성 그림에서 상자(`entity`)와 화살표(`link`, 양 끝 상자 포함)를 표시해 두어 붙는 연결선으로 옮겨집니다. 활동 · 마인드맵 SVG 에는 이 표시가 없어 모양으로 상자를 찾고 선 끝을 상자 가장자리에 맞춥니다.
+
+**What combo-diagram checks · combo-diagram 이 검사하는 것** (same for .puml and SVG input · 두 입력 모두)
+- low fill (< 0.55 of the slide area) · small text (< 7 pt on the slide) · text overflow (text wider than its box, measured from the font file) · tag overlap · label overlap / label on a box · lines kept as free paths · ignored lines (unsupported syntax) · glyphs missing in the font · `approximation` (SVG input).
+  채움 0.55 미만 · 7pt 미만 글자 · 상자를 넘는 글(글꼴 파일로 잼) · 꼬리표 겹침 · 선 글 겹침 · 붙지 않은 선 · 읽지 못한 줄 · 글꼴에 없는 글자 · 근사(SVG 입력).
+- Not checked: whether arrows and content match your source, and whether word-based colors are right — open the PNG once and compare with the source.
+  검사하지 않는 것: 화살표 · 내용이 원본과 맞는지, 낱말로 고른 색이 맞는지 — PNG 를 한 번 보고 원본과 대조합니다.
 
 **Use · 쓰는 법**
 ```
