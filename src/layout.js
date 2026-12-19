@@ -127,7 +127,7 @@ function simplify(pts) {
     if (Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) > 1 && Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.5) o.push(b); }
   o.push(pts[pts.length - 1]); return o;
 }
-function connector(A, B, route, splines, others) {
+export function connector(A, B, route, splines, others) {
   // Glued connector that follows the Graphviz route: ortho -> straight / elbow / Z with the same bend; spline -> straight between facing sites.
   const tryC = (sa, sb, type, adj) => {
     const S = site(A, sa), E = site(B, sb), orient = sa % 2 === 0 ? "v" : "h";

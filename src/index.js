@@ -2,6 +2,7 @@
 import fs from "fs"; import path from "path"; import { createRequire } from "module";
 import { parse, parseActivity, isActivity } from "./parse.js";
 import { seqDiagram, graphDiagram } from "./layout.js";
+import { fromPlantumlSvg } from "./plantuml-svg.js";
 import { buildPptx, growPt } from "./pptx.js";
 import { resolveFont, fontsCovering } from "./font.js";
 const require = createRequire(import.meta.url);
@@ -17,23 +18,25 @@ const FILL_MIN = 0.55, PT_MIN = 7;
 
 function checks(d, tw, scale) {
   // geometry checks on the px drawing; scale = pt per px on the slide
-  const out = [], boxes = d.ops.filter(o => ["node", "oval", "diamond"].includes(o.k));
+  const out = [], boxes = d.ops.filter(o => ["node", "oval", "diamond", "card"].includes(o.k));
   const sizes = d.ops.filter(o => o.size).map(o => o.size).concat(d.ops.some(o => o.k === "label") ? [] : []);
   const minPx = Math.min(...d.ops.map(o => o.k === "node" && o.sub ? o.size - 3 : o.size || 99), ...d.ops.filter(o => o.k === "label").map(o => o.size));
   if (minPx * scale < PT_MIN) out.push("small text: smallest text is " + (minPx * scale).toFixed(1) + " pt on the slide (< " + PT_MIN + " pt). Split the diagram, change direction, or use --size grow.");
   for (const b of boxes) {
-    const lines = b.k === "node" ? [[b.title, b.size], [b.sub, b.size - 3]] : b.lines.map(l => [l, b.size]);
-    const room = b.k === "diamond" ? b.w * 0.62 : b.w - 8;
+    const lines = b.k === "node" ? [[b.title, b.size], [b.sub, b.size - 3]] : b.k === "card" ? [[b.title, b.size]].concat(b.rows.map(r => [r.t, r.size])) : b.lines.map(l => [l, b.size]);
+    const room = b.k === "diamond" ? b.w * (b.hex ? 0.8 : 0.62) : b.w - 8;
     for (const [t, sz] of lines) if (t && tw(t, sz) > room) out.push('text overflow: "' + t + '" is wider than its box.');
+    if (b.k === "card") { for (const r of b.rows) if (r.x + Math.min(tw(r.t, r.size), r.w || Infinity) > b.w - 2) out.push('text overflow: "' + r.t + '" is wider than its box.'); continue; }
     if (b.tag && (b.w - tw(b.title, b.size)) / 2 < tw(b.tag, 9) + 16) out.push('tag overlap: the "' + b.tag + '" tag touches "' + b.title + '".');
   }
   const labels = d.ops.filter(o => o.k === "label").map(o => { const w = tw(o.t, o.size) + 4, x = { middle: o.x - w / 2, start: o.x, end: o.x - w }[o.anchor]; return { t: o.t, x, y: o.y - o.size * 0.85, w, h: o.size * 1.1 }; });
   const ov = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   for (let i = 0; i < labels.length; i++) {
     for (let j = i + 1; j < labels.length; j++) if (ov(labels[i], labels[j])) out.push('label overlap: "' + labels[i].t + '" and "' + labels[j].t + '".');
-    for (const b of boxes) if (ov(labels[i], { x: b.x + 2, y: b.y + 2, w: b.w - 4, h: b.h - 4 })) out.push('label on a box: "' + labels[i].t + '" covers "' + (b.title || b.lines.join(" ")) + '".');
+    const m = d.imported ? 4 : 2;  // PlantUML 은 갈래 글을 상자 바로 옆에 둔다
+    for (const b of boxes) if (ov(labels[i], { x: b.x + m, y: b.y + m, w: b.w - 2 * m, h: b.h - 2 * m })) out.push('label on a box: "' + labels[i].t + '" covers "' + (b.title || b.lines.join(" ")) + '".');
   }
-  if (d.routes) out.push(d.routes + " line(s) kept as free paths (a glued connector would cross another box); they will not follow boxes you move in PowerPoint.");
+  if (d.routes) out.push(d.routes + (d.imported ? " line(s) kept as PlantUML paths (round trips, loops, or a glued connector would cross a box)" : " line(s) kept as free paths (a glued connector would cross another box)") + "; they will not follow boxes you move in PowerPoint.");
   return [...new Set(out)];
 }
 
@@ -43,7 +46,23 @@ export async function render(inputs, opt = {}) {
   const F = resolveFont(o.font, o.fontFile), tw = (t, size) => [...(t || "")].reduce((a, ch) => a + size * F.cw(ch), 0);
   fs.mkdirSync(o.outDir, { recursive: true });
   const made = [], report = ["font: " + F.name + " (" + F.src + ")"], files = [];
-  for (const { name, source } of inputs) {
+  for (const inp of inputs) {
+    let { name, source } = inp;
+    if (/^\s*(<\?xml[\s\S]*?\?>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(source)) {
+      // PlantUML 이 그린 SVG: 배치는 그대로, 스타일만 combo 로 (PlantUML 은 이 프로그램이 부르지 않는다)
+      if (inp.path && path.resolve(inp.path) === path.resolve(o.outDir, name + ".svg")) name += "_combo";
+      const r = fromPlantumlSvg(source, tw, rich, { lines: o.lines }), d = r.d;
+      const svg = d.svg(F.name, tw), svgPath = path.join(o.outDir, name + ".svg");
+      fs.writeFileSync(svgPath, svg); files.push(svgPath);
+      const sc = Math.min(885 / d.w, 432 / d.h), fill = (d.w * sc) * (d.h * sc) / (885 * 432);
+      const slideSc = o.size === "grow" ? growPt(d, o.minPt) : sc;
+      const warn = checks(d, tw, slideSc).concat(r.warn.map(w => "approximation: " + w));
+      if (fill < FILL_MIN && o.size !== "grow") warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the layout comes from PlantUML; change direction in the .puml (e.g. 'left to right direction') and export the SVG again, or use --size grow.");
+      report.push("[" + name + "] plantuml-svg " + r.type + ", " + r.boxes + " box(es), " + r.glued + " glued line(s), " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
+      for (const w of warn) report.push("  - " + w);
+      made.push({ name, title: inp.title || name, d, svg, warn });
+      continue;
+    }
     const P = isActivity(source) ? parseActivity(source, HANGUL.test(source) ? "예" : "yes") : parse(source);
     const sp = o.splines && o.splines !== "auto" ? o.splines : Object.values(P.parts).some(p => ["usecase", "diamond"].includes(p.kind)) ? "ortho" : "spline";
     const d = P.seq ? seqDiagram(P, tw, rich) : await graphDiagram(P, sp, tw, rich, { yes: HANGUL.test(source) ? "예" : "yes", lines: o.lines });
@@ -75,6 +94,6 @@ export async function render(inputs, opt = {}) {
   }
   report.push("files: " + files.join(", "));
   const ok = made.every(m => !m.warn.length);
-  report.push(ok ? "All checks passed. Look at the PNG once to confirm arrow directions match the source." : "Fix the warnings above by editing the .puml and rendering again.");
+  report.push(ok ? "All checks passed. Look at the PNG once to confirm arrow directions match the source." : "Fix the warnings above by editing the .puml and rendering again (for PlantUML SVG input: edit the .puml, export the SVG again; 'approximation' lines are information only).");
   return { ok, files, report: report.join("\n"), diagrams: made.map(m => ({ name: m.name, warnings: m.warn })) };
 }

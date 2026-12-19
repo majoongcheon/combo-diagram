@@ -71,13 +71,13 @@ Tools · 도구:
 
 | Tool | What it does · 하는 일 |
 |---|---|
-| `render_diagram` | PlantUML text or .puml files → SVG, PNG, one pptx (one slide per diagram) + check report · 그림 그리기와 검사 보고 |
+| `render_diagram` | PlantUML text, .puml files or PlantUML-exported .svg → SVG, PNG, one pptx (one slide per diagram) + check report · 그림 그리기와 검사 보고 |
 | `diagram_guide` | Short syntax guide and drawing rules (read on demand) · 문법과 그리기 규칙 (필요할 때만 읽음) |
 
 ## CLI · 명령줄
 
 ```
-node bin/cli.js a.puml [b.puml ...] --out DIR [--pptx FILE] [--header TEXT]
+node bin/cli.js a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT]
   [--size fit|grow] [--min-pt 1.0] [--font NAME] [--font-file PATH]
   [--color rich|plain] [--splines auto|ortho|spline|polyline] [--lines connector|route] [--no-png]
 ```
@@ -113,6 +113,40 @@ See [src/guide.md](src/guide.md) (the same text the `diagram_guide` tool returns
 - Need a free font that covers Korean / CJK? · 한글을 담은 무료 글꼴이 필요하면: [Noto Sans KR](https://fonts.google.com/noto/specimen/Noto+Sans+KR) (SIL OFL). Install — Windows: right-click the .otf/.ttf › Install · macOS: double-click › Install Font · Linux: copy to `~/.local/share/fonts` and run `fc-cache -f`.
   설치 — Windows: 글꼴 파일 오른쪽 클릭 › 설치 · macOS: 두 번 눌러 › 서체 설치 · Linux: `~/.local/share/fonts` 에 복사 후 `fc-cache -f`.
 
+## PlantUML SVG input · PlantUML SVG 입력 (class · state · ERD · mindmap · activity)
+
+combo-diagram lays out only sequence, use case / architecture and simple decision diagrams. For other diagram types, let **PlantUML** do the layout, export an SVG, and give that SVG to combo-diagram: the PlantUML positions are kept and redrawn in the combo style as editable PowerPoint shapes with glued connectors.
+combo-diagram 이 직접 배치하는 그림은 순서 · 유스케이스 · 구성 · 단순 판정 그림입니다. 그 밖의 그림은 **PlantUML** 이 배치해 SVG 로 내보내고, 그 SVG 를 combo-diagram 에 줍니다. PlantUML 의 위치는 그대로 두고 combo 스타일의 고칠 수 있는 PowerPoint 도형 · 붙는 연결선으로 다시 그립니다.
+
+**Why this way · 이렇게 하는 이유**
+- combo-diagram stays install-free (Node only). PlantUML needs Java (~150 MB with a JRE); only people who need these diagram types install it.
+  combo-diagram 은 설치할 것 없이(Node 만) 그대로 둡니다. PlantUML 은 Java 가 필요해(JRE 포함 약 150 MB) 이 그림들이 필요한 사람만 설치합니다.
+- PlantUML already lays out dozens of diagram types well; rewriting those layouts would be a second, worse PlantUML. Reading its SVG reuses that work.
+  PlantUML 은 수십 가지 그림을 이미 잘 배치합니다. 그 배치를 다시 만들면 더 못한 PlantUML 이 하나 더 생길 뿐이라, SVG 를 읽어 그 결과를 그대로 씁니다.
+- The SVG can come from any PC (or a colleague): the PC that makes slides needs no Java. Nothing is sent to a server — use a local PlantUML, not the public online server, for private diagrams.
+  SVG 는 다른 PC(동료)에서 만들어도 됩니다. 슬라이드를 만드는 PC 에는 Java 가 없어도 됩니다. 아무것도 서버로 보내지 않습니다. 공개하면 안 되는 그림은 공개 온라인 서버가 아니라 내 PC 의 PlantUML 로 만드세요.
+- PlantUML SVG marks boxes (`entity`) and arrows (`link`, with both end boxes) for class, state, ERD, use case and component diagrams, so arrows become glued connectors. Activity and mindmap SVGs have no such marks; boxes are recognised by shape and line ends are matched to box edges.
+  PlantUML SVG 는 class · 상태 · ERD · 유스케이스 · 구성 그림에서 상자(`entity`)와 화살표(`link`, 양 끝 상자 포함)를 표시해 두어 붙는 연결선으로 옮겨집니다. 활동 · 마인드맵 SVG 에는 이 표시가 없어 모양으로 상자를 찾고 선 끝을 상자 가장자리에 맞춥니다.
+
+**Use · 쓰는 법**
+```
+java -jar plantuml.jar -tsvg -charset UTF-8 a.puml          # PlantUML → a.svg
+node bin/cli.js a.svg --out DIR --pptx slides.pptx          # combo-diagram → editable pptx
+```
+MCP: `render_diagram` with `files: ["/abs/a.svg"]` or `diagrams: [{name, svg: "<svg…"}]`. · MCP 는 `files` 에 .svg 경로를 주거나 `diagrams` 항목에 `svg` 글을 줍니다.
+
+The report lists `approximation:` lines — hollow arrowheads (inheritance, aggregation) are filled in PowerPoint, ERD crow's-foot ends are not kept, and lines that make a round trip or loop keep the PlantUML path instead of a glued connector. Low fill means PlantUML made a tall or wide layout: add `left to right direction` (or remove it) and export again.
+보고의 `approximation:` 줄은 근사한 것입니다 — 속 빈 화살촉(상속 · 집합)은 PowerPoint 에서 채워진 촉, ERD 까마귀발 끝은 빠짐, 왕복 · 반복 선은 붙는 연결선 대신 PlantUML 경로. fill 이 낮으면 PlantUML 배치가 길쭉한 것이니 `left to right direction` 을 넣거나 빼고 다시 내보냅니다.
+
+**Install PlantUML · PlantUML 설치** (official: [plantuml.com/starting](https://plantuml.com/starting), [download](https://plantuml.com/download))
+1. Java 11 or newer · Java 11 이상 — Windows: `winget install EclipseAdoptium.Temurin.21.JRE` · macOS: `brew install --cask temurin` · Ubuntu: `sudo apt install default-jre`. Check · 확인: `java -version`.
+2. `plantuml.jar` from [GitHub releases](https://github.com/plantuml/plantuml/releases/latest) (e.g. `plantuml-1.2026.10.jar`, save as `plantuml.jar`). · GitHub 릴리스에서 받아 `plantuml.jar` 로 저장합니다.
+3. Graphviz — needed for use case, class, component, deployment, state and object diagrams; not for activity, sequence, mindmap. Windows: PlantUML includes a minimal `dot` (since 1.2020.21) — or `winget install Graphviz.Graphviz`. macOS: `brew install graphviz` · Ubuntu: `sudo apt install graphviz`. Check · 확인: `java -jar plantuml.jar -testdot`.
+   Graphviz 는 유스케이스 · class · 구성 · 배치 · 상태 · 객체 그림에만 필요하고 활동 · 순서 · 마인드맵에는 필요 없습니다.
+4. Test · 시험: `java -jar plantuml.jar -tsvg -charset UTF-8 a.puml` writes `a.svg` next to `a.puml` (exit code 0; a syntax error gives exit code 200 and the line number). For Korean text add `skinparam defaultFontName "Malgun Gothic"` (or another installed font) to the .puml.
+   `a.svg` 가 생기고 종료 코드 0 이면 정상, 문법이 틀리면 200 과 줄 번호가 나옵니다. 한글은 .puml 에 `skinparam defaultFontName "Malgun Gothic"`(설치된 글꼴)을 넣습니다.
+- Docker instead of Java · Java 대신 Docker: `docker run -d -p 127.0.0.1:8080:8080 plantuml/plantuml-server:jetty` and open http://127.0.0.1:8080 to export SVG.
+
 ## Previous version · 이전 판 (Python skill)
 
 The earlier Claude Code skill (Python + Graphviz + python-pptx, Noto Sans KR bundled) is kept as tag [`v0.1-python`](https://github.com/majoongcheon/combo-diagram/tree/v0.1-python) and branch [`python`](https://github.com/majoongcheon/combo-diagram/tree/python):
@@ -130,6 +164,7 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 ## Tested · 시험한 것 (2026-12-19)
 
 - Windows 11, Node.js 26: examples above, MCP over stdio (initialize, tools/list, repeated tools/call), pptx opened with python-pptx and rendered with IeumOffice.
+- PlantUML SVG input (PlantUML 1.2026.10): class, state, ERD, activity with swimlanes / while / fork, mindmap — boxes and glued lines counted against the .puml, pptx rendered with IeumOffice; existing .puml outputs byte-identical to v0.2.0.
 - Not yet tested: macOS, Linux, opening in PowerPoint itself, Claude Desktop. · 아직 시험하지 않음: macOS · Linux · PowerPoint 에서 직접 열기 · Claude Desktop.
 
 ## Credits · 출처
