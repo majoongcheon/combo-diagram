@@ -1,6 +1,6 @@
 {
   "name": "combo-diagram",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "PlantUML-style text to SVG / PNG / editable PowerPoint diagrams (CLI + MCP server)",
@@ -10,7 +10,7 @@
     "combo-diagram-mcp": "bin/mcp.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "dependencies": {
     "@hpcc-js/wasm-graphviz": "1.32.1",
@@ -35,5 +35,8 @@
     "pptx",
     "uml",
     "graphviz"
-  ]
+  ],
+  "scripts": {
+    "test": "node test/smoke.mjs"
+  }
 }

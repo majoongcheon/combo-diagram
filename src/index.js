@@ -6,7 +6,13 @@ import { fromPlantumlSvg } from "./plantuml-svg.js";
 import { findPlantuml, runPlantuml, toPlantuml } from "./plantuml-run.js";
 import { buildPptx, growPt } from "./pptx.js";
 import { resolveFont, fontsCovering } from "./font.js";
+import { applyPalette } from "./style.js";
+import { loadPalette } from "./palette.js";
 const require = createRequire(import.meta.url);
+// Node 18 에서는 Graphviz wasm 이 전역 crypto 를 찾지 못해 멈춘다(Linux 컨테이너 시험, 2026-12-19) — 알아볼 수 있는 오류로 먼저 멈춘다
+if (+process.versions.node.split(".")[0] < 20) throw new Error("combo-diagram needs Node.js 20 or later (this is " + process.version + ")");
+// 보고 첫 줄에 판 번호를 찍는다
+const VERSION = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url))).version;
 let RESVG = null;
 async function resvg() {
   if (RESVG) return RESVG;
@@ -42,16 +48,25 @@ function checks(d, tw, scale) {
 }
 
 export async function render(inputs, opt = {}) {
-  // inputs: [{name, source}] ; opt: {outDir, pptx, header, size:'fit'|'grow', minPt, font, fontFile, color:'rich'|'plain', png:true, lines:'connector'|'route', layout:'builtin'|'plantuml' (default: env COMBO_LAYOUT or builtin)}
+  // inputs: [{name, source}] ; opt: {outDir, pptx, header, size:'fit'|'grow', minPt, font, fontFile, color:'rich'|'plain', png:true, lines:'connector'|'route', layout:'builtin'|'plantuml' (default: env COMBO_LAYOUT or builtin), palette: spec_lock.md | .json (default: env COMBO_PALETTE)}
   const o = { size: "fit", minPt: 1.0, color: "rich", png: true, ...opt }, rich = o.color !== "plain";
-  const F = resolveFont(o.font, o.fontFile), tw = (t, size) => [...(t || "")].reduce((a, ch) => a + size * F.cw(ch), 0);
+  // 글꼴: 정하지 않았으면 기본 글꼴, 그림에 한글이 있는데 기본 글꼴에 한글이 없으면 한글 글꼴(Linux · macOS)
+  const F = resolveFont(o.font, o.fontFile, inputs.map(i => i.source || "").join("\n")), tw = (t, size) => [...(t || "")].reduce((a, ch) => a + size * F.cw(ch), 0);
   fs.mkdirSync(o.outDir, { recursive: true });
-  const made = [], report = ["font: " + F.name + " (" + F.src + ")"], files = [];
+  const made = [], report = [], files = [];
   let layout = (o.layout || process.env.COMBO_LAYOUT || "builtin").trim().toLowerCase();
   // 잘못 쓴 값은 내장 배치로 두고 알린다
-  if (!["builtin", "plantuml"].includes(layout)) { report.push("layout: unknown value '" + layout + "' (use builtin or plantuml): built-in layout is used"); layout = "builtin"; }
+  let note = "";
+  if (!["builtin", "plantuml"].includes(layout)) { note = " (unknown value '" + layout + "', use builtin or plantuml: built-in layout is used)"; layout = "builtin"; }
   const pu = layout === "builtin" ? null : findPlantuml();
-  if (layout !== "builtin") report.push("layout: " + layout + (pu ? " (PlantUML: " + pu.where + ")" : " (PlantUML not found: built-in layout is used; set PLANTUML_JAR, see README)"));
+  if (layout !== "builtin") note = pu ? " (PlantUML: " + pu.where + ")" : " (PlantUML not found: built-in layout is used; set PLANTUML_JAR, see README)";
+  // 첫 줄: 판 · 배치(언제나), 둘째 줄: 글꼴
+  report.push("combo-diagram " + VERSION + " · layout: " + layout + note, "font: " + F.name + " (" + F.src + ")");
+  // 색표: 옵션 palette → 환경 변수 COMBO_PALETTE. 없으면 기본 색. 호출마다 기본값에서 다시 시작한다
+  const palFile = o.palette || process.env.COMBO_PALETTE || "";
+  const pal = palFile ? loadPalette(palFile) : { roles: {} };
+  applyPalette(pal.roles);
+  if (pal.note) report.push(pal.note);
   const fromSvg = (name, title, source, pre = [], auto = false) => {
     // PlantUML 이 그린 SVG: 배치는 그대로, 스타일만 combo 로
     const r = fromPlantumlSvg(source, tw, rich, { lines: o.lines }), d = r.d;
@@ -80,8 +95,8 @@ export async function render(inputs, opt = {}) {
     const actLR = isActivity(source) && /^\s*left to right direction\s*$/m.test(source);
     let src = source;
     if (pu && actLR) {
-      if (!parseActivity(source, "yes").unknown.length) pre = ["direction: decision flow laid out left to right by the built-in layout (PlantUML activity diagrams have no direction setting)"];
-      else { src = source.replace(/^\s*left to right direction\s*$/m, ""); pre = ["direction: 'left to right direction' ignored - PlantUML activity diagrams have no direction setting and this flow uses syntax the built-in layout cannot read; split the flow or use --size grow"]; }
+      if (!parseActivity(source, HANGUL.test(source) ? "예" : "yes").unknown.length) pre = ["direction: decision flow laid out left to right by the built-in layout (PlantUML activity diagrams have no direction setting)"];
+      else { src = source.replace(/^\s*left to right direction\s*$/gm, ""); pre = ["direction: 'left to right direction' ignored - PlantUML activity diagrams have no direction setting and this flow uses syntax the built-in layout cannot read; split the flow or use --size grow"]; }
     }
     if (pu && !(actLR && src === source) && !(!isActivity(source) && parse(source).seq)) {
       // 설정이 plantuml 이면 순서 그림을 뺀 그림은 PlantUML 로 배치한다(순서 그림은 내장 배치가 같은 모양)

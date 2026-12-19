@@ -1,0 +1,45 @@
+# 구조에서의 위치: PR · main push 때 GitHub 가 실행한다. test/smoke.mjs(npm test)를 Linux · macOS · Windows 에서 돌린다.
+# macOS 는 컨테이너로 시험할 수 없어서 GitHub 실행기로 확인한다(2026-12-19). 저장하는 것 없음, 비밀값 없음.
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [20, 22]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      # 1) 내장 배치
+      - run: npm test
+        env:
+          EXPECT_LAYOUT: builtin
+      # 2) 설정은 plantuml 인데 PlantUML 이 없음 → 내장 배치 + 첫 줄에 알림 (실행기에는 PlantUML 이 없다)
+      - run: npm test
+        env:
+          EXPECT_LAYOUT: missing
+      # 3) PlantUML(과 Linux 는 한글 글꼴) 설치 뒤 (Linux · macOS)
+      - name: install PlantUML and a Korean font (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends default-jre-headless plantuml fonts-noto-cjk
+      # macOS 는 Apple SD Gothic Neo 가 기본으로 있어 글꼴은 설치하지 않는다
+      - name: install PlantUML (macOS)
+        if: runner.os == 'macOS'
+        run: brew install plantuml
+      - if: runner.os != 'Windows'
+        run: npm test
+        env:
+          EXPECT_LAYOUT: plantuml
+          EXPECT_HANGUL_FONT: "1"
