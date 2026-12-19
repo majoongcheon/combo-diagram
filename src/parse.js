@@ -1,7 +1,8 @@
 // 구조에서의 위치: index.js 가 부른다. PlantUML(.puml) 글을 읽어 그림 자료(P)로 바꾼다. Python 판 combo_diagram.py 의 parse · parse_activity 와 같은 문법.
 // 순서 그림(participant · alt/opt · note over), 유스케이스 · 구성(actor · usecase · rectangle 묶음 · database · 화살표), 판정(:글; · if/else/endif).
-const DECL = /^(actor|participant|usecase|rectangle|component|node|database|boundary|control|entity|collections|queue)\s+(?:"([^"]+)"|(\S+))(?:\s+as\s+(\w+))?\s*(#[0-9A-Fa-f]{6}|#\w+)?\s*(\{)?\s*$/;
-const ARROW = /^(\w+)\s*([-.]+)(?:\[(#[0-9A-Fa-f]{6})\])?([-.]*)>\s*(\w+)\s*(?::\s*(.*))?$/;
+// 이름 · 별칭은 한글 등 모든 글자를 받는다(\w 는 영문뿐이라 `고객 --> 주문서버` 를 버렸다, 2026-12-19)
+const DECL = /^(actor|participant|usecase|rectangle|component|node|database|boundary|control|entity|collections|queue)\s+(?:"([^"]+)"|(\S+))(?:\s+as\s+([\p{L}\p{N}_]+))?\s*(#[0-9A-Fa-f]{6}|#\w+)?\s*(\{)?\s*$/u;
+const ARROW = /^([\p{L}\p{N}_]+)\s*([-.]+)(?:\[(#[0-9A-Fa-f]{6})\])?([-.]*)>\s*([\p{L}\p{N}_]+)\s*(?::\s*(.*))?$/u;
 export function splitName(s) { s = s.replace(/\\n/g, "\n"); const i = s.indexOf("\n"); return i < 0 ? [s.trim(), ""] : [s.slice(0, i).trim(), s.slice(i + 1).trim().replace(/\n/g, " ")]; }
 export const isActivity = src => /^\s*(start|if\s*\(|:.*;)/m.test(src) && !src.includes("participant");
 export function parse(src) {
@@ -24,7 +25,7 @@ export function parse(src) {
     if ((m = l.match(/^(alt|opt|loop|group|par|critical|break)\b\s*(.*)$/))) { P.steps.push([m[1] === "opt" ? "opt" : "alt", m[2].trim() || m[1]]); continue; }
     if ((m = l.match(/^else\b\s*(.*)$/))) { P.steps.push(["else", m[1].trim()]); continue; }
     if (l === "end") { P.steps.push(["end"]); continue; }
-    if ((m = l.match(/^note\s+over\s+(\w+)\s*(?:,\s*(\w+))?\s*:\s*(.*)$/))) { P.steps.push(["note", m[1], m[2] || m[1], m[3].trim()]); continue; }
+    if ((m = l.match(/^note\s+over\s+([\p{L}\p{N}_]+)\s*(?:,\s*([\p{L}\p{N}_]+))?\s*:\s*(.*)$/u))) { P.steps.push(["note", m[1], m[2] || m[1], m[3].trim()]); continue; }
     if ((m = l.match(ARROW))) {
       const [, a, d1, col, d2, b, t] = m; const s = d1 + d2;
       // 순서 그림은 -- 가 응답(점선), 유스케이스 · 구성 그림은 . 이 점선
