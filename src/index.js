@@ -47,7 +47,10 @@ export async function render(inputs, opt = {}) {
   const F = resolveFont(o.font, o.fontFile), tw = (t, size) => [...(t || "")].reduce((a, ch) => a + size * F.cw(ch), 0);
   fs.mkdirSync(o.outDir, { recursive: true });
   const made = [], report = ["font: " + F.name + " (" + F.src + ")"], files = [];
-  const layout = o.layout || process.env.COMBO_LAYOUT || "builtin", pu = layout === "builtin" ? null : findPlantuml();
+  let layout = (o.layout || process.env.COMBO_LAYOUT || "builtin").trim().toLowerCase();
+  // 잘못 쓴 값은 내장 배치로 두고 알린다
+  if (!["builtin", "plantuml"].includes(layout)) { report.push("layout: unknown value '" + layout + "' (use builtin or plantuml): built-in layout is used"); layout = "builtin"; }
+  const pu = layout === "builtin" ? null : findPlantuml();
   if (layout !== "builtin") report.push("layout: " + layout + (pu ? " (PlantUML: " + pu.where + ")" : " (PlantUML not found: built-in layout is used; set PLANTUML_JAR, see README)"));
   const fromSvg = (name, title, source, pre = [], auto = false) => {
     // PlantUML 이 그린 SVG: 배치는 그대로, 스타일만 combo 로
@@ -72,7 +75,7 @@ export async function render(inputs, opt = {}) {
     let pre = [];
     if (pu && !(!isActivity(source) && parse(source).seq)) {
       // 설정이 plantuml 이면 순서 그림을 뺀 그림은 PlantUML 로 배치한다(순서 그림은 내장 배치가 같은 모양)
-      const r = runPlantuml(pu, toPlantuml(source, F.name));
+      const t = toPlantuml(source, F.name), r = runPlantuml(pu, t.s, t.off);
       // PlantUML 이 순서 그림으로 읽은 것(participant 선언 없이 A -> B 만)은 내장 배치로: 순서 그림 SVG 가져오기는 지원하지 않는다
       if (r.svg && /class="participant/.test(r.svg)) pre = ["PlantUML reads this as a sequence diagram; built-in layout used. Declare the participants (actor / participant) to get the built-in sequence layout."];
       else if (r.svg) { fs.writeFileSync(path.join(o.outDir, name + ".plantuml.svg"), r.svg); fromSvg(name, parse(source).title || name, r.svg, [], true); continue; }

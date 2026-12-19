@@ -60,6 +60,7 @@ claude mcp add --scope user combo-diagram -- npx -y -p github:majoongcheon/combo
 ```json
 { "mcpServers": { "combo-diagram": { "command": "node", "args": ["/path/to/combo-diagram/bin/mcp.js"] } } }
 ```
+To lay out with PlantUML by default, add `"env": { "COMBO_LAYOUT": "plantuml" }` next to `"args"` (see [PlantUML layout](#plantuml-layout--svg-input--plantuml-배치--svg-입력-class--state--erd--mindmap--activity)). · PlantUML 배치를 기본으로 하려면 `"args"` 옆에 `"env"` 를 더합니다.
 
 **Other MCP clients** (Cursor, VS Code, Codex, …) — add a stdio server with command `node` and argument `/path/to/combo-diagram/bin/mcp.js`.
 **다른 MCP 프로그램** — stdio 서버로 명령 `node`, 인자 `/path/to/combo-diagram/bin/mcp.js` 를 등록합니다.

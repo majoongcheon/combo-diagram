@@ -19,18 +19,19 @@ export function findPlantuml() {
 export function toPlantuml(src, font) {
   // combo 문법은 PlantUML 문법의 부분집합이라 그대로 보낸다(":글; <<#색>>" 도 PlantUML 1.2026 의 색 문법). title 은 슬라이드 제목이 되므로 그림 안에서는 뺀다
   // 글꼴을 정하지 않았으면 combo 와 같은 글꼴로 PlantUML 이 글자 폭을 재게 한다
-  let s = src.replace(/^\s*title\s.*$/gm, "");
-  if (!/^\s*@start/m.test(s)) s = "@startuml\n" + s + "\n@enduml";
-  if (font && !/^\s*skinparam\s+defaultFontName/im.test(s)) s = s.replace(/^(\s*@start\w*[^\n]*\n)/m, "$1skinparam defaultFontName \"" + font.replace(/"/g, "") + "\"\n");
-  return s;
+  // 돌려주는 off: 앞에 더한 줄 수. PlantUML 오류 줄 번호를 사용자의 .puml 줄 번호로 되돌릴 때 쓴다
+  let s = src.replace(/^\s*title\s.*$/gm, ""), off = 0;
+  if (!/^\s*@start/m.test(s)) { s = "@startuml\n" + s + "\n@enduml"; off++; }
+  if (font && !/^\s*skinparam\s+defaultFontName/im.test(s)) { s = s.replace(/^(\s*@start\w*[^\n]*\n)/m, "$1skinparam defaultFontName \"" + font.replace(/"/g, "") + "\"\n"); off++; }
+  return { s, off };
 }
-export function runPlantuml(pu, src) {
+export function runPlantuml(pu, src, off = 0) {
   // 성공: { svg }, 실패: { error } (문법 오류는 줄 번호)
   const env = { ...process.env };
   if (!env.GRAPHVIZ_DOT && process.platform === "win32" && fs.existsSync("C:/Program Files/Graphviz/bin/dot.exe")) env.GRAPHVIZ_DOT = "C:/Program Files/Graphviz/bin/dot.exe";
   const r = spawnSync(pu.cmd, [...pu.args, "-tsvg", "-charset", "UTF-8", "-pipe"], { input: Buffer.from(src, "utf8"), env, timeout: 60000, maxBuffer: 64 << 20, windowsHide: true });
   const out = r.stdout ? r.stdout.toString("utf8") : "", err = r.stderr ? r.stderr.toString("utf8") : "";
   if (r.error) return { error: "PlantUML did not run: " + r.error.message };
-  if (r.status !== 0 || !/<svg[\s>]/.test(out)) { const m = /Error line (\d+)/.exec(err + out); return { error: "PlantUML exit " + r.status + (m ? ", syntax error at line " + m[1] + " of the PlantUML text sent (a skinparam line may have been added after @startuml)" : "") + (err.trim() ? ": " + err.trim().split(/\r?\n/).slice(-2).join(" ") : "") }; }
+  if (r.status !== 0 || !/<svg[\s>]/.test(out)) { const m = /Error line (\d+)/.exec(err + out); return { error: "PlantUML exit " + r.status + (m ? ", syntax error at line " + Math.max(1, m[1] - off) + " of the .puml" : "") + (err.trim() ? ": " + err.trim().split(/\r?\n/).filter(l => !/^(ERROR|\d+|Error line \d+ in standard input)$/.test(l.trim())).slice(-2).join(" ") : "") }; }
   return { svg: out, version: (/<\?plantuml ([^?\s]+)\s*\?>/.exec(out) || [])[1] || "" };
 }
