@@ -47,7 +47,15 @@ function checks(d, tw, scale) {
   return [...new Set(out)];
 }
 
-export async function render(inputs, opt = {}) {
+// 색표 · 글꼴이 모듈 전역(style.js)에 적용되므로, 한 프로세스(MCP 서버)에서 render 가 겹치지 않게 차례로 돌린다(피클 #8 의견)
+let queue = Promise.resolve();
+export function render(inputs, opt = {}) {
+  const run = queue.then(() => renderOne(inputs, opt));
+  queue = run.catch(() => {});
+  return run;
+}
+
+async function renderOne(inputs, opt = {}) {
   // inputs: [{name, source}] ; opt: {outDir, pptx, header, size:'fit'|'grow', minPt, font, fontFile, color:'rich'|'plain', png:true, lines:'connector'|'route', layout:'builtin'|'plantuml' (default: env COMBO_LAYOUT or builtin), palette: spec_lock.md | .json (default: env COMBO_PALETTE)}
   const o = { size: "fit", minPt: 1.0, color: "rich", png: true, ...opt }, rich = o.color !== "plain";
   // 글꼴: 정하지 않았으면 기본 글꼴, 그림에 한글이 있는데 기본 글꼴에 한글이 없으면 한글 글꼴(Linux · macOS)

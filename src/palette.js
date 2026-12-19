@@ -15,13 +15,15 @@ const HEX = /^#[0-9a-f]{6}$/i;
 
 export function specLockColors(text) {
   // 「## colors」 절 안의 「- 이름: #RRGGBB」 줄만 읽는다(다음 「## 」에서 끝)
-  const out = {}; let on = false;
+  const out = {}, bad = []; let on = false;
   for (const line of text.split(/\r?\n/)) {
     if (/^##\s/.test(line)) { on = /^##\s+colou?rs\b/i.test(line); continue; }
-    const m = on && /^\s*[-*]\s*([\w-]+)\s*:\s*(#[0-9a-fA-F]{6})\b/.exec(line);
-    if (m) out[m[1].toLowerCase()] = m[2];
+    // 형식이 #RRGGBB 가 아닌 줄은 bad 로 모아 보고한다(피클 #8 의견)
+    const m = on && /^\s*[-*]\s*([\w-]+)\s*:\s*(\S+)/.exec(line);
+    if (m && HEX.test(m[2].replace(/[,;]$/, ""))) out[m[1].toLowerCase()] = m[2].replace(/[,;]$/, "");
+    else if (m) bad.push(m[1] + " (not #RRGGBB)");
   }
-  return out;
+  return Object.defineProperty(out, "bad", { value: bad, enumerable: false });
 }
 
 export function loadPalette(file) {
@@ -33,14 +35,17 @@ export function loadPalette(file) {
     let j; try { j = JSON.parse(text); } catch (e) { return { roles: {}, note: "palette: " + name + " is not valid JSON (" + e.message + "): default colors are used" }; }
     for (const [k, v] of Object.entries(j || {})) {
       const key = k.toLowerCase();
-      if (!(key in ROLE_DEFAULTS)) bad.push(k + " (unknown role)"); else if (!HEX.test(String(v))) bad.push(k + " (not #RRGGBB)"); else roles[key] = v;
+      if (!Object.hasOwn(ROLE_DEFAULTS, key)) bad.push(k + " (unknown role)"); else if (!HEX.test(String(v))) bad.push(k + " (not #RRGGBB)"); else roles[key] = v;
     }
   } else {
     const cols = specLockColors(text);
     if (!Object.keys(cols).length) return { roles: {}, note: "palette: no '## colors' lines like '- primary: #00143A' in " + name + ": default colors are used" };
     for (const [role, names] of Object.entries(SPEC_LOCK_MAP)) { const n = names.find(x => cols[x]); if (n) roles[role] = cols[n]; }
+    // 대응표에 없는 이름도 알린다(그림에 쓰이지 않는 덱 색)
+    const used = new Set(Object.values(SPEC_LOCK_MAP).flat());
+    bad.push(...cols.bad, ...Object.keys(cols).filter(k => !used.has(k) && k !== "bg").map(k => k + " (no role)"));
   }
-  const kept = Object.keys(ROLE_DEFAULTS).filter(k => !(k in roles));
+  const kept = Object.keys(ROLE_DEFAULTS).filter(k => !Object.hasOwn(roles, k));
   const note = "palette: " + name + " (" + Object.keys(roles).length + " of " + Object.keys(ROLE_DEFAULTS).length + " roles" + (kept.length ? "; default kept: " + kept.join(", ") : "") + ")" + (bad.length ? "; ignored: " + bad.join(", ") : "");
   return { roles, note };
 }
