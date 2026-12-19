@@ -2,7 +2,7 @@
 // 상자(entity) · 화살표(link) 묶음이 있는 그림(class · 상태 · ERD · 유스케이스 · 구성)은 묶음으로, 묶음이 없는 그림(활동 · 마인드맵 등)은 도형 모양으로 읽는다.
 import { D } from "./draw.js";
 import { connector } from "./layout.js";
-import { C, roleKind } from "./style.js";
+import { C, roleKind, colorOf } from "./style.js";
 
 const ENT = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'" };
 const unesc = s => s.replace(/&(amp|lt|gt|quot|apos);|&#(\d+);|&#x([0-9a-f]+);/gi, (m, n, d, h) => n ? ENT[m] : String.fromCodePoint(d ? +d : parseInt(h, 16)));
@@ -81,6 +81,11 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
   let n = 0; const nid = () => "s" + (++n);
   const groups = []; (function walk(e) { for (const k of e.kids) if (k.tag === "g" && /\b(entity|start_entity|end_entity|cluster|link)\b/.test(k.a.class || "")) groups.push(k); else if (k.kids?.length) walk(k); })(svg);
   const kindOf = name => rich ? roleKind({ kind: "rectangle", name, sub: "" }, rich) : "";
+  // .puml 에서 준 색: PlantUML 기본 채움(#F1F1F1 · #FEFECE · 흰색)이 아니면 combo 와 같이 붉은 계열=강조, 회색=외부로
+  const DEF = ["#f1f1f1", "#fefece", "#ffffff", "#fff", "#e2e2f0", "#181818", "#222222", "#222", "#555555", "#555"];
+  const given = (e, k) => { let f = fillOf(e); if (f && /^#[0-9a-f]{3}$/.test(f)) f = "#" + [...f.slice(1)].map(c => c + c).join(""); if (!f || DEF.includes(f) || !/^#[0-9a-f]{6}$/.test(f)) return k; const c = colorOf(f, null); return c === C.ACC ? "accent" : c === C.MUTED ? "ext" : k; };
+  const strokeOf = e => (/stroke:s*(#[0-9A-Fa-f]{6})/.exec(e.a.style || "") || [, e.a.stroke])[1];
+  const kinds = {};
   const texts = els => els.filter(e => e.tag === "text" && e.text.trim()).map(e => textOf(e, tw));
 
   // 1) 구역(package · 칸) 2) 상자(entity) 3) 화살표(link)
@@ -100,7 +105,8 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
     if (main.tag !== "rect" && main.tag !== "polygon" && !(main.tag === "ellipse" && tx.length) && shapes.some(([e]) => e.tag === "ellipse") && tx.length && tx[0].y > r.y + r.h - 2) {
       // 막대 사람(actor): 모양 + 아래 이름 → 사람 상자
       const all = shapes.map(([, q]) => q).concat(tx.map(t => ({ x: t.x, y: t.y - t.size, w: t.w, h: t.size * 1.2 }))), x0 = Math.min(...all.map(q => q.x)), y0 = Math.min(...all.map(q => q.y)), x1 = Math.max(...all.map(q => q.x + q.w)), y1 = Math.max(...all.map(q => q.y + q.h));
-      boxes[id] = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; d.node(id, x0, y0, x1 - x0, y1 - y0, tx.map(t => t.t).join(" "), "", "", rich ? "user" : "ext", tx[0].size, false); note.add("actor figures drawn as person boxes"); continue;
+      boxes[id] = { x: x0 - 6, y: y0, w: x1 - x0 + 12, h: y1 - y0 }; const human = !/api|서버|시스템|서비스|타이머|외부|server|service|system|timer|external|cron|bot/i.test(tx.map(t => t.t).join(" ")); kinds[id] = rich && human ? "user" : "ext";
+      d.node(id, x0 - 6, y0, x1 - x0 + 12, y1 - y0, tx.map(t => t.t).join(" "), "", "", kinds[id], tx[0].size, false); note.add("actor figures drawn as person boxes"); continue;
     }
     boxes[id] = r; const inner = tx.filter(t => inside([t.cx, t.cy], r, 2));
     const seps = els.filter(e => e.tag === "line").map(e => ptsOf(e)).filter(([a, b]) => Math.abs(a[1] - b[1]) < 0.6 && Math.abs(b[0] - a[0]) > r.w * 0.6).map(([a]) => a[1]).sort((a, b) => a - b);
@@ -109,11 +115,12 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
     if (seps.length) {
       const head = inner.filter(t => t.y <= seps[0] + 1), rows = inner.filter(t => t.y > seps[0] + 1).sort((a, b) => a.y - b.y);
       const title = head.map(t => t.t).join(" ");
-      d.card(id, r.x, r.y, r.w, r.h, title, rows.map(t => ({ t: t.t, x: t.x - r.x, y: t.y - r.y, size: t.size, w: t.w })), seps.map(y => y - r.y), kindOf(title), head[0]?.size || 13);
+      d.card(id, r.x, r.y, r.w, r.h, title, rows.map(t => ({ t: t.t, x: t.x - r.x, y: t.y - r.y, size: t.size, w: t.w })), seps.map(y => y - r.y), given(main, kindOf(title)), head[0]?.size || 13);
       continue;
     }
     const [t0, ...rest] = inner.sort((a, b) => a.y - b.y || a.x - b.x);
-    d.node(id, r.x, r.y, r.w, r.h, t0 ? t0.t : "", rest.map(t => t.t).join(" "), "", kindOf(t0 ? t0.t : ""), t0?.size || 13, false);
+    const kd = given(main, /database/i.test(g.a["data-qualified-name"] || "") ? "store" : kindOf(t0 ? t0.t : "")); kinds[id] = kd;
+    d.node(id, r.x, r.y, r.w, r.h, t0 ? t0.t : "", rest.map(t => t.t).join(" "), "", kd, t0?.size || 13, false);
   }
   for (const g of groups.filter(g => /\blink\b/.test(g.a.class))) {
     const els = flatten(g); els.forEach(e => used.add(e));
@@ -131,7 +138,7 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
     if (headAt === "a") { [a, b] = [b, a]; pts = [...pts].reverse(); }
     if (kind[0] === "o") note.add("hollow arrowheads (inheritance · aggregation) are drawn filled in PowerPoint");
     if (els.some(e => e.tag === "ellipse") || els.filter(e => e.tag === "line").length > (route.e.tag === "line" ? 1 : 0) + 0 && route.e.tag === "path") note.add("crow's foot and other end marks are not kept; write the cardinality as a label if it matters");
-    lines.push({ a, b, pts, head: headAt ? kind : null, dash });
+    lines.push({ a, b, pts, head: headAt ? kind : null, dash, col: strokeOf(route.e) });
     for (const t of texts(els)) labels.push(t);
   }
 
@@ -166,7 +173,7 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
     boxes[id] = r; inner.sort((a, b) => a.y - b.y || a.x - b.x);
     if (f.e.tag === "polygon" && ptsOf(f.e).length >= 4 && ptsOf(f.e).length <= 7 && !(Math.abs(ptsOf(f.e)[0][1] - r.y) < 0.6 && Math.abs(ptsOf(f.e)[0][0] - r.x) < 0.6)) { d.diamond(id, r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, inner.map(t => t.t), inner[0]?.size || 11, false); if (ptsOf(f.e).length >= 6) d.ops[d.ops.length - 1].hex = true; }
     else if (f.e.tag === "ellipse" || f.e.tag === "circle") d.oval(id, r.x, r.y, r.w, r.h, inner.map(t => t.t), inner[0]?.size || 12, "", false);
-    else d.node(id, r.x, r.y, r.w, r.h, inner.map(t => t.t).join(" "), "", "", type === "ACTIVITY" ? "" : kindOf(inner.map(t => t.t).join(" ")), inner[0]?.size || 13, false);
+    else d.node(id, r.x, r.y, r.w, r.h, inner.map(t => t.t).join(" "), "", "", given(f.e, type === "ACTIVITY" ? "" : kindOf(inner.map(t => t.t).join(" "))), inner[0]?.size || 13, false);
   }
   for (const t of loose) if (!taken.has(t)) labels.push(t);
   // 선 조각을 이어 한 줄로: 끝점이 같은 조각끼리 묶는다
@@ -204,7 +211,7 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
   const selfCross = (pts, A, B, S, E) => { for (let i = 0; i + 1 < pts.length; i++) { const [p, q] = [pts[i], pts[i + 1]], k = Math.max(1, Math.ceil(dist(p, q) / 3));
       for (let j = 0; j <= k; j++) { const r = [p[0] + (q[0] - p[0]) * j / k, p[1] + (q[1] - p[1]) * j / k]; if (dist(r, S) < 5 || dist(r, E) < 5) continue; for (const R of [A, B]) if (inside(r, { x: R.x + 3, y: R.y + 3, w: R.w - 6, h: R.h - 6 })) return true; } } return false; };
   for (const L of lines) {
-    const c = C.MUTED, width = L.dash ? 1.1 : 1.3, A = boxes[L.a], B = boxes[L.b];
+    const lc = L.col && !DEF.includes(L.col.toLowerCase()) ? colorOf(L.col, C.MUTED) : null, c = lc || (rich && kinds[L.a] === "user" ? C.LINK : C.MUTED), width = L.dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.3), A = boxes[L.a], B = boxes[L.b];
     const others = Object.entries(boxes).filter(([k]) => k !== L.a && k !== L.b).map(([, r]) => r);
     let cn = opt.lines !== "route" && A && B && L.a !== L.b && cnt[pair(L)] === 1 ? connector(A, B, L.pts, axis(L.pts) ? "ortho" : "spline", others) : null;
     if (cn && selfCross(cn.pts, A, B, cn.S, cn.E)) cn = null;

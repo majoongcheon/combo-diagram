@@ -3,6 +3,7 @@ import fs from "fs"; import path from "path"; import { createRequire } from "mod
 import { parse, parseActivity, isActivity } from "./parse.js";
 import { seqDiagram, graphDiagram } from "./layout.js";
 import { fromPlantumlSvg } from "./plantuml-svg.js";
+import { findPlantuml, runPlantuml, toPlantuml } from "./plantuml-run.js";
 import { buildPptx, growPt } from "./pptx.js";
 import { resolveFont, fontsCovering } from "./font.js";
 const require = createRequire(import.meta.url);
@@ -24,7 +25,7 @@ function checks(d, tw, scale) {
   if (minPx * scale < PT_MIN) out.push("small text: smallest text is " + (minPx * scale).toFixed(1) + " pt on the slide (< " + PT_MIN + " pt). Split the diagram, change direction, or use --size grow.");
   for (const b of boxes) {
     const lines = b.k === "node" ? [[b.title, b.size], [b.sub, b.size - 3]] : b.k === "card" ? [[b.title, b.size]].concat(b.rows.map(r => [r.t, r.size])) : b.lines.map(l => [l, b.size]);
-    const room = b.k === "diamond" ? b.w * (b.hex ? 0.8 : 0.62) : b.w - 8;
+    const room = b.k === "diamond" ? (b.hex ? b.w - b.h * 0.8 : b.w * 0.62) : b.w - 8;
     for (const [t, sz] of lines) if (t && tw(t, sz) > room) out.push('text overflow: "' + t + '" is wider than its box.');
     if (b.k === "card") { for (const r of b.rows) if (r.x + Math.min(tw(r.t, r.size), r.w || Infinity) > b.w - 2) out.push('text overflow: "' + r.t + '" is wider than its box.'); continue; }
     if (b.tag && (b.w - tw(b.title, b.size)) / 2 < tw(b.tag, 9) + 16) out.push('tag overlap: the "' + b.tag + '" tag touches "' + b.title + '".');
@@ -41,27 +42,41 @@ function checks(d, tw, scale) {
 }
 
 export async function render(inputs, opt = {}) {
-  // inputs: [{name, source}] ; opt: {outDir, pptx, header, size:'fit'|'grow', minPt, font, fontFile, color:'rich'|'plain', png:true, lines:'connector'|'route'}
+  // inputs: [{name, source}] ; opt: {outDir, pptx, header, size:'fit'|'grow', minPt, font, fontFile, color:'rich'|'plain', png:true, lines:'connector'|'route', layout:'builtin'|'plantuml' (default: env COMBO_LAYOUT or builtin)}
   const o = { size: "fit", minPt: 1.0, color: "rich", png: true, ...opt }, rich = o.color !== "plain";
   const F = resolveFont(o.font, o.fontFile), tw = (t, size) => [...(t || "")].reduce((a, ch) => a + size * F.cw(ch), 0);
   fs.mkdirSync(o.outDir, { recursive: true });
   const made = [], report = ["font: " + F.name + " (" + F.src + ")"], files = [];
+  const layout = o.layout || process.env.COMBO_LAYOUT || "builtin", pu = layout === "builtin" ? null : findPlantuml();
+  if (layout !== "builtin") report.push("layout: " + layout + (pu ? " (PlantUML: " + pu.where + ")" : " (PlantUML not found: built-in layout is used; set PLANTUML_JAR, see README)"));
+  const fromSvg = (name, title, source, pre = [], auto = false) => {
+    // PlantUML 이 그린 SVG: 배치는 그대로, 스타일만 combo 로
+    const r = fromPlantumlSvg(source, tw, rich, { lines: o.lines }), d = r.d;
+    const svg = d.svg(F.name, tw), svgPath = path.join(o.outDir, name + ".svg");
+    fs.writeFileSync(svgPath, svg); files.push(svgPath);
+    const sc = Math.min(885 / d.w, 432 / d.h), fill = (d.w * sc) * (d.h * sc) / (885 * 432);
+    const slideSc = o.size === "grow" ? growPt(d, o.minPt) : sc;
+    const warn = pre.concat(checks(d, tw, slideSc), r.warn.map(w => "approximation: " + w));
+    if (fill < FILL_MIN && o.size !== "grow") warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the layout comes from PlantUML; change direction in the .puml (e.g. 'left to right direction') and " + (auto ? "render" : "export the SVG") + " again, or use --size grow.");
+    report.push("[" + name + "] plantuml-svg " + r.type + ", " + r.boxes + " box(es), " + r.glued + " glued line(s), " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
+    for (const w of warn) report.push("  - " + w);
+    made.push({ name, title, d, svg, warn });
+  };
   for (const inp of inputs) {
     let { name, source } = inp;
     if (/^\s*(<\?xml[\s\S]*?\?>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(source)) {
-      // PlantUML 이 그린 SVG: 배치는 그대로, 스타일만 combo 로 (PlantUML 은 이 프로그램이 부르지 않는다)
       if (inp.path && path.resolve(inp.path) === path.resolve(o.outDir, name + ".svg")) name += "_combo";
-      const r = fromPlantumlSvg(source, tw, rich, { lines: o.lines }), d = r.d;
-      const svg = d.svg(F.name, tw), svgPath = path.join(o.outDir, name + ".svg");
-      fs.writeFileSync(svgPath, svg); files.push(svgPath);
-      const sc = Math.min(885 / d.w, 432 / d.h), fill = (d.w * sc) * (d.h * sc) / (885 * 432);
-      const slideSc = o.size === "grow" ? growPt(d, o.minPt) : sc;
-      const warn = checks(d, tw, slideSc).concat(r.warn.map(w => "approximation: " + w));
-      if (fill < FILL_MIN && o.size !== "grow") warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the layout comes from PlantUML; change direction in the .puml (e.g. 'left to right direction') and export the SVG again, or use --size grow.");
-      report.push("[" + name + "] plantuml-svg " + r.type + ", " + r.boxes + " box(es), " + r.glued + " glued line(s), " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
-      for (const w of warn) report.push("  - " + w);
-      made.push({ name, title: inp.title || name, d, svg, warn });
+      fromSvg(name, inp.title || name, source);
       continue;
+    }
+    let pre = [];
+    if (pu && !(!isActivity(source) && parse(source).seq)) {
+      // 설정이 plantuml 이면 순서 그림을 뺀 그림은 PlantUML 로 배치한다(순서 그림은 내장 배치가 같은 모양)
+      const r = runPlantuml(pu, toPlantuml(source, F.name));
+      // PlantUML 이 순서 그림으로 읽은 것(participant 선언 없이 A -> B 만)은 내장 배치로: 순서 그림 SVG 가져오기는 지원하지 않는다
+      if (r.svg && /class="participant/.test(r.svg)) pre = ["PlantUML reads this as a sequence diagram; built-in layout used. Declare the participants (actor / participant) to get the built-in sequence layout."];
+      else if (r.svg) { fs.writeFileSync(path.join(o.outDir, name + ".plantuml.svg"), r.svg); fromSvg(name, parse(source).title || name, r.svg, [], true); continue; }
+      else pre = ["PlantUML layout failed, built-in layout used: " + r.error];
     }
     const P = isActivity(source) ? parseActivity(source, HANGUL.test(source) ? "예" : "yes") : parse(source);
     const sp = o.splines && o.splines !== "auto" ? o.splines : Object.values(P.parts).some(p => ["usecase", "diamond"].includes(p.kind)) ? "ortho" : "spline";
@@ -70,7 +85,7 @@ export async function render(inputs, opt = {}) {
     fs.writeFileSync(svgPath, svg); files.push(svgPath);
     const sc = Math.min(885 / d.w, 432 / d.h), fill = (d.w * sc) * (d.h * sc) / (885 * 432);
     const slideSc = o.size === "grow" ? growPt(d, o.minPt) : sc;
-    const warn = checks(d, tw, slideSc);
+    const warn = pre.concat(checks(d, tw, slideSc));
     if (fill < FILL_MIN && o.size !== "grow") warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the diagram is a wide band or tall column, so text gets small. Try 'left to right direction' (or remove it), or split the diagram.");
     if (P.unknown.length) warn.push("ignored lines (unsupported syntax): " + P.unknown.slice(0, 5).map(s => JSON.stringify(s)).join(", ") + (P.unknown.length > 5 ? " ..." : ""));
     report.push("[" + name + "] " + (P.seq ? "sequence" : "graph") + " " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));

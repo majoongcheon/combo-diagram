@@ -79,7 +79,7 @@ Tools · 도구:
 ```
 node bin/cli.js a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT]
   [--size fit|grow] [--min-pt 1.0] [--font NAME] [--font-file PATH]
-  [--color rich|plain] [--splines auto|ortho|spline|polyline] [--lines connector|route] [--no-png]
+  [--color rich|plain] [--splines auto|ortho|spline|polyline] [--lines connector|route] [--layout builtin|plantuml] [--no-png]
 ```
 
 | Option | Meaning · 뜻 |
@@ -113,7 +113,7 @@ See [src/guide.md](src/guide.md) (the same text the `diagram_guide` tool returns
 - Need a free font that covers Korean / CJK? · 한글을 담은 무료 글꼴이 필요하면: [Noto Sans KR](https://fonts.google.com/noto/specimen/Noto+Sans+KR) (SIL OFL). Install — Windows: right-click the .otf/.ttf › Install · macOS: double-click › Install Font · Linux: copy to `~/.local/share/fonts` and run `fc-cache -f`.
   설치 — Windows: 글꼴 파일 오른쪽 클릭 › 설치 · macOS: 두 번 눌러 › 서체 설치 · Linux: `~/.local/share/fonts` 에 복사 후 `fc-cache -f`.
 
-## PlantUML SVG input · PlantUML SVG 입력 (class · state · ERD · mindmap · activity)
+## PlantUML layout · SVG input · PlantUML 배치 · SVG 입력 (class · state · ERD · mindmap · activity)
 
 combo-diagram lays out only sequence, use case / architecture and simple decision diagrams. For other diagram types, let **PlantUML** do the layout, export an SVG, and give that SVG to combo-diagram: the PlantUML positions are kept and redrawn in the combo style as editable PowerPoint shapes with glued connectors.
 combo-diagram 이 직접 배치하는 그림은 순서 · 유스케이스 · 구성 · 단순 판정 그림입니다. 그 밖의 그림은 **PlantUML** 이 배치해 SVG 로 내보내고, 그 SVG 를 combo-diagram 에 줍니다. PlantUML 의 위치는 그대로 두고 combo 스타일의 고칠 수 있는 PowerPoint 도형 · 붙는 연결선으로 다시 그립니다.
@@ -145,6 +145,28 @@ So each does the part it is good at: **PlantUML lays out, combo-diagram turns th
   채움 0.55 미만 · 7pt 미만 글자 · 상자를 넘는 글(글꼴 파일로 잼) · 꼬리표 겹침 · 선 글 겹침 · 붙지 않은 선 · 읽지 못한 줄 · 글꼴에 없는 글자 · 근사(SVG 입력).
 - Not checked: whether arrows and content match your source, and whether word-based colors are right — open the PNG once and compare with the source.
   검사하지 않는 것: 화살표 · 내용이 원본과 맞는지, 낱말로 고른 색이 맞는지 — PNG 를 한 번 보고 원본과 대조합니다.
+
+**Design with PlantUML first (setting) · PlantUML 로 먼저 설계 (설정)** — v0.4.0
+
+PlantUML places related boxes better (relations, groups, loops), so people who have it installed can make it the default: combo-diagram sends each .puml to PlantUML on the same PC, then redraws PlantUML's layout as editable shapes. Without PlantUML nothing changes.
+PlantUML 이 관계(연결 · 묶음 · 반복)를 더 잘 배치하므로, 설치한 사람은 이것을 기본으로 정할 수 있습니다. combo-diagram 이 .puml 을 같은 PC 의 PlantUML 에 보내 배치하고, 그 배치를 고칠 수 있는 도형으로 다시 그립니다. PlantUML 이 없으면 지금과 같습니다.
+
+| Setting · 설정 | Where · 어디에 |
+|---|---|
+| `COMBO_LAYOUT=plantuml` | environment variable (MCP: `claude mcp add combo-diagram -s user -e COMBO_LAYOUT=plantuml -- node /path/to/combo-diagram/bin/mcp.js`) · 환경 변수(MCP 등록 때 `-e`) |
+| `--layout plantuml` | CLI, one run · 명령줄 한 번 |
+| `layout: "plantuml"` | MCP `render_diagram`, one call · MCP 한 번 |
+
+- Default stays `builtin` · 기본값은 `builtin`(내장 배치) 그대로입니다.
+- Sequence diagrams keep the built-in layout (same look, tuned text spacing). Every other diagram goes to PlantUML, so any PlantUML syntax works (class, state, package, loops, swimlanes …).
+  순서 그림은 내장 배치를 씁니다(모양이 같고 글자 간격을 맞춰 둠). 나머지는 모두 PlantUML 로 보내 PlantUML 문법을 다 쓸 수 있습니다.
+- PlantUML is found by `PLANTUML_JAR` → `PLANTUML_HOME/plantuml.jar` → `%LOCALAPPDATA%/Programs/PlantUML/plantuml.jar`; Java by `JAVA` → `jre/` next to the jar → `JAVA_HOME` → `java` on PATH; then a `plantuml` command on PATH. Graphviz: `GRAPHVIZ_DOT` (Windows default path is tried).
+  PlantUML · Java · Graphviz 를 위 순서로 찾습니다.
+- If PlantUML is missing or reports an error, the built-in layout is used and the report says why (with the PlantUML error line). The first report line shows which layout ran.
+  PlantUML 이 없거나 오류를 내면 내장 배치로 그리고 보고에 까닭(오류 줄 번호)을 적습니다. 보고 첫 줄에 어떤 배치를 썼는지 나옵니다.
+- The PlantUML SVG is kept as `<name>.plantuml.svg` next to the output. `title` becomes the slide title, not part of the picture. Colors given in the .puml (`#FBEAE5`, `<<#EEEEEE>>`) map to combo's accent / gray styles.
+  PlantUML SVG 는 `<이름>.plantuml.svg` 로 남깁니다. `title` 은 그림이 아니라 슬라이드 제목이 됩니다. .puml 에 준 색은 combo 의 강조 · 회색 스타일로 옮깁니다.
+- Nothing is sent outside the PC (PlantUML runs locally; online servers are not used). · PC 밖으로 아무것도 보내지 않습니다(온라인 서버를 쓰지 않음).
 
 **Use · 쓰는 법**
 ```
@@ -181,6 +203,8 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 ## Tested · 시험한 것 (2026-12-19)
 
+- v0.4.0 `--layout plantuml` (PlantUML 1.2026.10, Windows 11): the 6 examples — 4 laid out by PlantUML, 2 sequence by built-in; missing PlantUML → built-in with a report line; PlantUML syntax error → built-in with the error line; default (`builtin`) output byte-identical to v0.3.0 for 20 inputs (71 files).
+  v0.4.0 `--layout plantuml`: 예제 6개(PlantUML 배치 4 · 순서 그림 내장 2), PlantUML 없음 → 내장 배치 + 보고, 문법 오류 → 내장 배치 + 오류 줄, 기본값 출력은 v0.3.0 과 20개 입력(71 파일) 바이트 동일.
 - Windows 11, Node.js 26: examples above, MCP over stdio (initialize, tools/list, repeated tools/call), pptx opened with python-pptx and rendered with IeumOffice.
 - PlantUML SVG input (PlantUML 1.2026.10): class, state, ERD, activity with swimlanes / while / fork, mindmap — boxes and glued lines counted against the .puml, pptx rendered with IeumOffice; existing .puml outputs byte-identical to v0.2.0.
 - Not yet tested: macOS, Linux, opening in PowerPoint itself, Claude Desktop. · 아직 시험하지 않음: macOS · Linux · PowerPoint 에서 직접 열기 · Claude Desktop.
