@@ -60,7 +60,9 @@ export async function render(inputs, opt = {}) {
     const sc = Math.min(885 / d.w, 432 / d.h), fill = (d.w * sc) * (d.h * sc) / (885 * 432);
     const slideSc = o.size === "grow" ? growPt(d, o.minPt) : sc;
     const warn = pre.concat(checks(d, tw, slideSc), r.warn.map(w => "approximation: " + w));
-    if (fill < FILL_MIN && o.size !== "grow") warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the layout comes from PlantUML; change direction in the .puml (e.g. 'left to right direction') and " + (auto ? "render" : "export the SVG") + " again, or use --size grow.");
+    if (fill < FILL_MIN && o.size !== "grow") warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): " + (r.type === "ACTIVITY"
+      ? "the flow is " + (d.h > d.w ? "tall" : "wide") + ". " + (pre.some(w => w.startsWith("direction:")) ? "S" : "Add 'left to right direction' (" + (auto ? "drawn by the built-in layout" : "with .puml input and the built-in layout") + "), s") + "plit the flow, or use --size grow."
+      : "the layout comes from PlantUML; " + (d.h > d.w ? "add" : "remove") + " 'left to right direction' in the .puml and " + (auto ? "render" : "export the SVG") + " again, split the diagram, or use --size grow."));
     report.push("[" + name + "] plantuml-svg " + r.type + ", " + r.boxes + " box(es), " + r.glued + " glued line(s), " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
     for (const w of warn) report.push("  - " + w);
     made.push({ name, title, d, svg, warn });
@@ -73,12 +75,20 @@ export async function render(inputs, opt = {}) {
       continue;
     }
     let pre = [];
-    if (pu && !(!isActivity(source) && parse(source).seq)) {
+    // 판정(활동) 그림에 방향을 적은 경우: PlantUML 활동 그림에는 방향 문법이 없어 오류가 난다 (#6 평가 뒤 검토)
+    //  내장 배치가 모두 읽을 수 있으면 일부러 내장 배치로 가로 그림을 그리고, 못 읽는 줄이 있으면 방향 줄만 빼고 PlantUML 로 보낸다
+    const actLR = isActivity(source) && /^\s*left to right direction\s*$/m.test(source);
+    let src = source;
+    if (pu && actLR) {
+      if (!parseActivity(source, "yes").unknown.length) pre = ["direction: decision flow laid out left to right by the built-in layout (PlantUML activity diagrams have no direction setting)"];
+      else { src = source.replace(/^\s*left to right direction\s*$/m, ""); pre = ["direction: 'left to right direction' ignored - PlantUML activity diagrams have no direction setting and this flow uses syntax the built-in layout cannot read; split the flow or use --size grow"]; }
+    }
+    if (pu && !(actLR && src === source) && !(!isActivity(source) && parse(source).seq)) {
       // 설정이 plantuml 이면 순서 그림을 뺀 그림은 PlantUML 로 배치한다(순서 그림은 내장 배치가 같은 모양)
-      const t = toPlantuml(source, F.name), r = runPlantuml(pu, t.s, t.off);
+      const t = toPlantuml(src, F.name), r = runPlantuml(pu, t.s, t.off);
       // PlantUML 이 순서 그림으로 읽은 것(participant 선언 없이 A -> B 만)은 내장 배치로: 순서 그림 SVG 가져오기는 지원하지 않는다
       if (r.svg && /class="participant/.test(r.svg)) pre = ["PlantUML reads this as a sequence diagram; built-in layout used. Declare the participants (actor / participant) to get the built-in sequence layout."];
-      else if (r.svg) { fs.writeFileSync(path.join(o.outDir, name + ".plantuml.svg"), r.svg); fromSvg(name, parse(source).title || name, r.svg, [], true); continue; }
+      else if (r.svg) { fs.writeFileSync(path.join(o.outDir, name + ".plantuml.svg"), r.svg); fromSvg(name, parse(source).title || name, r.svg, pre, true); continue; }
       else pre = ["PlantUML layout failed, built-in layout used: " + r.error];
     }
     const P = isActivity(source) ? parseActivity(source, HANGUL.test(source) ? "예" : "yes") : parse(source);

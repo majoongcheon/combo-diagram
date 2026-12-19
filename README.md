@@ -9,6 +9,23 @@ PlantUML 문법으로 내용만 쓰면 배치는 자동으로 하고, **PowerPoi
 | **Sequence · 순서** | **Decision flow · 판정** |
 | ![sequence](examples/output/seq_order.png) | ![decision](examples/output/gate.png) |
 
+## Quick start · 이렇게 부탁하면 됩니다
+
+You do not need to know the syntax: after [connecting](#connect-to-your-ai--ai-에-연결-mcp), ask your AI assistant in plain words. · 문법을 몰라도 됩니다. [AI 에 연결](#connect-to-your-ai--ai-에-연결-mcp)한 뒤 말로 부탁합니다.
+
+- 「고객이 주문하면 주문 API 가 결제 서비스에 승인을 받고 DB 에 저장하는 흐름을 **순서 그림**으로 슬라이드에 그려 줘」
+- 「쇼핑몰에서 고객 · 판매자 · 관리자가 하는 일을 **유스케이스 그림**으로 그려 줘. 결제 서비스는 외부 시스템이야」
+- 「새 판 배포 전에 시험 통과 → 관리자 승인 → 배포로 가는 **판정 흐름**을 그려 줘. 탈락하는 길은 회색으로」
+
+After checking the picture, ask for changes the same way · 그림을 본 뒤 고칠 것도 말로 부탁합니다:
+- too tall or too wide · 세로(가로)로 길면: 「**가로로 바꿔 줘**」(`left to right direction`) · 「**두 장으로 나눠 줘**」 · 「**슬라이드를 키워 줘**」(`size: grow`)
+- 「이 상자는 강조색으로」 · 「화살표 방향이 반대야」 — the AI edits the text and renders again · AI 가 글을 고쳐 다시 그립니다.
+
+Fonts · 글꼴: the pptx stores only the font name. If text looks wrong on another PC, change it once in PowerPoint (Design › Fonts); on Linux install a Korean font such as Noto Sans KR ([Fonts](#fonts--글꼴)).
+pptx 에는 글꼴 이름만 들어갑니다. 다른 PC 에서 글자가 이상하면 PowerPoint 디자인 › 글꼴에서 한 번에 바꾸고, Linux 는 Noto Sans KR 같은 한글 글꼴을 설치합니다.
+
+A general-user review (students · office workers) is in [docs/reviews](docs/reviews/general-user-ux-evaluation-20261219.md). · 일반 사용자 관점 평가는 docs/reviews 에 있습니다.
+
 ## What you get · 특징
 
 - **Editable slides** — every box is a PowerPoint shape and arrows are connectors glued to the boxes, so moving a box keeps its arrows. Text uses the theme font (Design › Fonts changes all of it) and shrinks to fit when edited.
