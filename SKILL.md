@@ -8,4 +8,5 @@ description: Draw use case, sequence, architecture or decision-flow diagrams as 
 1. Write each diagram as PlantUML text. Take every arrow's direction, sender and receiver from the source (code, document, earlier figure); add nothing that is not there. Read `diagram_guide` once if unsure of the syntax.
 2. Call the MCP tool `render_diagram` with `diagrams: [{name, puml}]` (slide order), an absolute `out_dir`, and `header` if the user named a project. If the MCP server is not connected, run `node <repo>/bin/cli.js a.puml ... --out DIR --pptx FILE`.
 3. Read the report. Fix every warning by editing the PlantUML (change direction, shorten text, split the diagram, or `size: "grow"`) and render again.
-4. Open one PNG to confirm arrow directions, then give the user the pptx path. Mention that colors are guessed from words and can be changed in the .puml or in PowerPoint.
+4. If the report lists ignored lines that cannot be rewritten (class, state, ERD, mindmap, activity loops or swimlanes), draw that diagram with PlantUML (`java -jar plantuml.jar -tsvg -charset UTF-8 a.puml`) and pass the SVG (`files: ["/abs/a.svg"]`) instead; the PlantUML layout is kept as editable shapes.
+5. Open one PNG to confirm arrow directions, then give the user the pptx path. Mention that colors are guessed from words and can be changed in the .puml or in PowerPoint.

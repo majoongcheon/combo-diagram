@@ -16,8 +16,8 @@ class Slide {
   }
   body(paras, o = {}) {
     const al = { middle: "ctr", start: "l", end: "r" }[o.align || "middle"];
-    return '<p:txBody><a:bodyPr wrap="' + (o.nowrap ? "none" : "square") + '" lIns="0" tIns="0" rIns="0" bIns="0" anchor="' + (o.anchor || "ctr") + '" rtlCol="0">' + (o.fit === false ? "<a:noAutofit/>" : "<a:normAutofit/>") + "</a:bodyPr><a:lstStyle/>" +
-      (paras.length ? paras.map(p => '<a:p><a:pPr algn="' + al + '"/>' + this.run(p.t, p) + "</a:p>").join("") : "<a:p/>") + "</p:txBody>";
+    return '<p:txBody><a:bodyPr wrap="' + (o.nowrap ? "none" : "square") + '" lIns="' + E(o.ins || 0) + '" tIns="0" rIns="' + E(o.ins || 0) + '" bIns="0" anchor="' + (o.anchor || "ctr") + '" rtlCol="0">' + (o.fit === false ? "<a:noAutofit/>" : "<a:normAutofit/>") + "</a:bodyPr><a:lstStyle/>" +
+      (paras.length ? paras.map(p => '<a:p><a:pPr algn="' + (p.align ? { middle: "ctr", start: "l", end: "r" }[p.align] : al) + '"/>' + this.run(p.t, p) + "</a:p>").join("") : "<a:p/>") + "</p:txBody>";
   }
   shape({ id, name, geom, adj, x0, y0, w, h, fill, line, lw, dash, paras, text = {} }) {
     const i = this.nid(); if (id) this.map[id] = i;
@@ -27,11 +27,16 @@ class Slide {
       this.body(paras || [], text) + "</p:sp>");
     return i;
   }
-  ln(line, lw, dash, arrow) { return '<a:ln w="' + E(lw) + '"><a:solidFill><a:srgbClr val="' + hex(line) + '"/></a:solidFill>' + (dash ? '<a:prstDash val="dash"/>' : "") + (arrow ? '<a:tailEnd type="triangle" w="med" len="med"/>' : "") + "</a:ln>"; }
-  freeform({ pts, line, lw, dash, arrow }) {
+  ln(line, lw, dash, arrow) { return '<a:ln w="' + E(lw) + '"><a:solidFill><a:srgbClr val="' + hex(line) + '"/></a:solidFill>' + (dash ? '<a:prstDash val="dash"/>' : "") + (arrow ? '<a:tailEnd type="' + (/diamond/.test(arrow) ? "diamond" : "triangle") + '" w="med" len="med"/>' : "") + "</a:ln>"; }
+  group(name, fn, b) {
+    // 묶음(grpSp): 안의 도형을 함께 옮긴다. 연결선은 묶음 안 도형에도 붙는다
+    const at = this.sp.length; fn(); const inner = this.sp.splice(at), i = this.nid();
+    this.sp.push('<p:grpSp><p:nvGrpSpPr><p:cNvPr id="' + i + '" name="' + x(name) + '"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="' + E(b[0]) + '" y="' + E(b[1]) + '"/><a:ext cx="' + E(b[2]) + '" cy="' + E(b[3]) + '"/><a:chOff x="' + E(b[0]) + '" y="' + E(b[1]) + '"/><a:chExt cx="' + E(b[2]) + '" cy="' + E(b[3]) + '"/></a:xfrm></p:grpSpPr>' + inner.join("") + "</p:grpSp>");
+  }
+  freeform({ pts, line, lw, dash, arrow, fill }) {
     const i = this.nid(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(1, Math.max(...xs) - x0), h = Math.max(1, Math.max(...ys) - y0);
     const path = pts.map((p, k) => (k ? "<a:lnTo>" : "<a:moveTo>") + '<a:pt x="' + E(p[0] - x0) + '" y="' + E(p[1] - y0) + '"/>' + (k ? "</a:lnTo>" : "</a:moveTo>")).join("");
-    this.sp.push('<p:sp><p:nvSpPr><p:cNvPr id="' + i + '" name="Line ' + i + '"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="' + E(x0) + '" y="' + E(y0) + '"/><a:ext cx="' + E(w) + '" cy="' + E(h) + '"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="' + E(w) + '" h="' + E(h) + '" fill="none">' + path + "</a:path></a:pathLst></a:custGeom><a:noFill/>" + this.ln(line, lw, dash, arrow) + "</p:spPr></p:sp>");
+    this.sp.push('<p:sp><p:nvSpPr><p:cNvPr id="' + i + '" name="Line ' + i + '"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="' + E(x0) + '" y="' + E(y0) + '"/><a:ext cx="' + E(w) + '" cy="' + E(h) + '"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="' + E(w) + '" h="' + E(h) + '"' + (fill ? "" : ' fill="none"') + ">" + path + (fill ? "<a:close/>" : "") + "</a:path></a:pathLst></a:custGeom>" + (fill ? '<a:solidFill><a:srgbClr val="' + hex(fill) + '"/></a:solidFill><a:ln><a:noFill/></a:ln>' : "<a:noFill/>" + this.ln(line, lw, dash, arrow)) + "</p:spPr></p:sp>");
   }
   connector({ a, b, sa, sb, S, E: En, orient, type, adj, line, lw, dash, arrow }) {
     // vertical bent/curved connectors = horizontal preset rotated 90deg; flips chosen so path start/end land on S/E
@@ -59,17 +64,33 @@ export function drawDiagram(s, d, ox, oy, sc, tw) {
       fronts.push(() => s.shape({ name: "Frame tab", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(40), h: L(18), fill: "#EBEDF1", paras: [{ t: op.tab, pt: PT(11), bold: true, color: C.INK }], text: { fit: false } }));
     } else if (op.k === "node") {
       const [f, st] = nodeCol(op.kind);
-      const paras = [{ t: op.title, pt: PT(op.size), bold: true, color: C.INK }].concat(op.sub ? [{ t: op.sub, pt: PT(op.size - 3), color: C.MUTED }] : []);
+      const paras = [{ t: op.title, pt: PT(op.size), bold: op.bold !== false, color: C.INK }].concat(op.sub ? [{ t: op.sub, pt: PT(op.size - 3), color: C.MUTED }] : []);
       boxes.push(() => s.shape({ id: op.id, name: op.title, geom: "roundRect", adj: 0.12, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(NODE_W[op.kind] || 1.2), paras }));
       if (op.tag) { const tc = op.kind === "accent" ? C.ACC : C.SOFT, lw = tw(op.tag, 9) + 10;
         fronts.push(() => s.shape({ name: "Tag", geom: "roundRect", adj: 0.15, x0: X(op.x + 6), y0: Y(op.y + 6), w: L(lw), h: L(14), line: tc, lw: L(0.8), paras: [{ t: op.tag, pt: PT(9), color: tc }], text: { fit: false, nowrap: true } })); }
     } else if (op.k === "diamond" || op.k === "oval") {
       const [f, st] = op.k === "diamond" ? dia : op.kind === "accent" ? nodeCol("accent") : [C.WHITE, C.INK];
-      boxes.push(() => s.shape({ id: op.id, name: op.lines.join(" "), geom: op.k === "diamond" ? "diamond" : "roundRect", adj: op.k === "oval" ? 0.5 : null, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(NODE_W[op.kind] || 1.2), paras: op.lines.map(t => ({ t, pt: PT(op.size), bold: true, color: C.INK })) }));
+      boxes.push(() => s.shape({ id: op.id, name: op.lines.join(" "), geom: op.k === "diamond" ? (op.hex ? "flowChartPreparation" : "diamond") : "roundRect", adj: op.k === "oval" ? 0.5 : null, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(NODE_W[op.kind] || 1.2), paras: op.lines.map(t => ({ t, pt: PT(op.size), bold: op.bold !== false, color: C.INK })) }));
+    } else if (op.k === "card") {
+      const [f, st] = nodeCol(op.kind), h0 = op.seps[0] || op.h;
+      boxes.push(() => s.group(op.title, () => {
+        s.shape({ id: op.id, name: op.title, geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(1.2) });
+        s.shape({ name: "Title", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(h0), paras: [{ t: op.title, pt: PT(op.size), bold: true, color: C.INK }], text: { fit: false } });
+        for (const sy of op.seps) s.connector({ S: [X(op.x), Y(op.y + sy)], E: [X(op.x + op.w), Y(op.y + sy)], orient: "h", type: "straight", line: st, lw: L(0.8) });
+        for (const r of op.rows) s.shape({ name: "Row", geom: "rect", x0: X(op.x + r.x), y0: Y(op.y + r.y - r.size), w: L(Math.max(10, op.w - r.x - 4)), h: L(r.size * 1.35), paras: [{ t: r.t, pt: PT(r.size), color: C.INK }], text: { align: "start", fit: false, nowrap: true } });
+      }, [X(op.x), Y(op.y), L(op.w), L(op.h)]));
+    } else if (op.k === "solid") {
+      if (op.ring) boxes.push(() => s.group("End", () => {
+        s.shape({ id: op.id, name: "End", geom: "roundRect", adj: 0.5, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: C.WHITE, line: C.INK, lw: L(1.2) });
+        s.shape({ name: "End dot", geom: "roundRect", adj: 0.5, x0: X(op.x + op.w * 0.2), y0: Y(op.y + op.h * 0.2), w: L(op.w * 0.6), h: L(op.h * 0.6), fill: C.INK });
+      }, [X(op.x), Y(op.y), L(op.w), L(op.h)]));
+      else boxes.push(() => s.shape({ id: op.id, name: op.shape === "rect" ? "Bar" : "Start", geom: "roundRect", adj: op.shape === "rect" ? 0.2 : 0.5, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: C.INK }));
+    } else if (op.k === "poly") {
+      fronts.push(() => s.freeform({ pts: op.pts.map(p => [X(p[0]), Y(p[1])]), fill: op.color }));
     } else if (op.k === "bar") {
       boxes.push(() => s.shape({ name: "Note", geom: "roundRect", adj: 0.2, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: C.EXT_T, line: C.SOFT, lw: L(0.8), paras: [{ t: op.t, pt: PT(12), color: C.INK }] }));
     } else if (op.k === "line") {
-      const o = { line: op.color, lw: L(op.width), dash: op.dash, arrow: op.arrow }, pts = op.pts.map(p => [X(p[0]), Y(p[1])]);
+      const o = { line: op.color, lw: L(op.width), dash: op.dash, arrow: op.arrow ? (op.head || true) : false }, pts = op.pts.map(p => [X(p[0]), Y(p[1])]);
       if (op.conn) conns.push(() => s.connector({ ...op.conn, S: [X(op.conn.S[0]), Y(op.conn.S[1])], E: [X(op.conn.E[0]), Y(op.conn.E[1])], ...o }));
       else if (pts.length === 2) lines.push(() => s.connector({ S: pts[0], E: pts[1], orient: "h", type: "straight", ...o }));
       else lines.push(() => s.freeform({ pts, ...o }));

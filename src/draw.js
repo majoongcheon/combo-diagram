@@ -22,16 +22,21 @@ export function connPoints(S, E, orient, type, n = 12, adj = 0.5) {
 export class D {
   constructor(w, h, rich) { this.w = w; this.h = h; this.rich = rich; this.ops = []; }
   zone(x, y, w, h, label, tone) { this.ops.push({ k: "zone", x, y, w, h, label, tone }); }
-  node(id, x, y, w, h, title, sub = "", tag = "", kind = "", size = 15) { this.ops.push({ k: "node", id, x, y, w, h, title, sub, tag, kind, size }); }
-  diamond(id, cx, cy, w, h, lines, size = 13) { this.ops.push({ k: "diamond", id, x: cx - w / 2, y: cy - h / 2, w, h, lines, size }); }
-  oval(id, x, y, w, h, lines, size = 13, kind = "") { this.ops.push({ k: "oval", id, x, y, w, h, lines, size, kind }); }
-  line(pts, color = C.MUTED, o = {}) { this.ops.push({ k: "line", pts, color, dash: !!o.dash, arrow: o.arrow !== false, width: o.width || 1.3, conn: o.conn || null }); }
+  node(id, x, y, w, h, title, sub = "", tag = "", kind = "", size = 15, bold = true) { this.ops.push({ k: "node", id, x, y, w, h, title, sub, tag, kind, size, bold }); }
+  diamond(id, cx, cy, w, h, lines, size = 13, bold = true) { this.ops.push({ k: "diamond", id, x: cx - w / 2, y: cy - h / 2, w, h, lines, size, bold }); }
+  oval(id, x, y, w, h, lines, size = 13, kind = "", bold = true) { this.ops.push({ k: "oval", id, x, y, w, h, lines, size, kind, bold }); }
+  // PlantUML SVG 가져오기용: 칸 나뉜 상자(class · ERD), 검은 점 · 막대(시작 · 끝 · fork), 채운 작은 다각형(선 중간 화살촉)
+  card(id, x, y, w, h, title, rows, seps, kind = "", size = 13) { this.ops.push({ k: "card", id, x, y, w, h, title, rows, seps, kind, size }); }
+  solid(id, x, y, w, h, shape = "oval", ring = false) { this.ops.push({ k: "solid", id, x, y, w, h, shape, ring }); }
+  poly(pts, color = C.MUTED) { this.ops.push({ k: "poly", pts, color }); }
+  line(pts, color = C.MUTED, o = {}) { this.ops.push({ k: "line", pts, color, dash: !!o.dash, arrow: o.arrow !== false, head: o.head || null, width: o.width || 1.3, conn: o.conn || null }); }
   label(x, y, t, color = C.MUTED, size = 11, anchor = "middle", mask = true, bold = false) { this.ops.push({ k: "label", x, y, t, color, size, anchor, mask, bold }); }
   frame(x, y, w, h, tab) { this.ops.push({ k: "frame", x, y, w, h, tab }); }
   bar(x, y, w, h, t) { this.ops.push({ k: "bar", x, y, w, h, t }); }
   svg(font, tw) {
     const F = esc(font); const o = ['<svg viewBox="0 0 ' + f2(this.w) + " " + f2(this.h) + '" xmlns="http://www.w3.org/2000/svg">',
-      "<defs>" + [C.MUTED, C.ACC, C.LINK, C.INK].map(c => '<marker id="a' + c.slice(1) + '" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="' + c + '"/></marker>').join("") + "</defs>",
+      "<defs>" + [C.MUTED, C.ACC, C.LINK, C.INK].map(c => '<marker id="a' + c.slice(1) + '" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="' + c + '"/></marker>').join("") +
+        (this.ops.some(op => op.head && op.head !== "tri") ? ['<marker id="otri" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto"><polygon points="1 1, 11 5, 1 9" fill="#FFFFFF" stroke="' + C.MUTED + '"/></marker>', '<marker id="diamond" markerWidth="14" markerHeight="8" refX="13" refY="4" orient="auto"><polygon points="1 4, 7 1, 13 4, 7 7" fill="' + C.MUTED + '"/></marker>', '<marker id="odiamond" markerWidth="14" markerHeight="8" refX="13" refY="4" orient="auto"><polygon points="1 4, 7 1, 13 4, 7 7" fill="#FFFFFF" stroke="' + C.MUTED + '"/></marker>'].join("") : "") + "</defs>",
       '<rect width="100%" height="100%" fill="' + C.WHITE + '"/>'];
     const T = (x, y, t, fill, size, extra = "") => '<text x="' + f2(x) + '" y="' + f2(y) + '" fill="' + fill + '" font-size="' + size + '" font-family="' + F + '" ' + extra + ">" + esc(t) + "</text>";
     const dia = this.rich ? DIAMOND.rich : DIAMOND.plain;
@@ -44,19 +49,31 @@ export class D {
         if (op.tag) { const tc = op.kind === "accent" ? C.ACC : C.SOFT, lw = tw(op.tag, 9) + 10;
           o.push('<rect x="' + f2(x + 6) + '" y="' + f2(y + 6) + '" width="' + f2(lw) + '" height="14" rx="2" fill="none" stroke="' + tc + '" stroke-width="0.8"/>' + T(x + 6 + lw / 2, y + 17, op.tag, tc, 9, 'text-anchor="middle"')); }
         const cy = y + h / 2 + (op.sub ? -2 : op.size * 0.35);
-        o.push(T(x + w / 2, cy, op.title, C.INK, op.size, 'font-weight="700" text-anchor="middle"'));
+        o.push(T(x + w / 2, cy, op.title, C.INK, op.size, (op.bold === false ? "" : 'font-weight="700" ') + 'text-anchor="middle"'));
         if (op.sub) o.push(T(x + w / 2, y + h / 2 + op.size * 0.9 + 2, op.sub, C.MUTED, op.size - 3, 'text-anchor="middle"'));
       } else if (op.k === "diamond" || op.k === "oval") {
-        if (op.k === "diamond") o.push('<polygon points="' + [[x + w / 2, y], [x + w, y + h / 2], [x + w / 2, y + h], [x, y + h / 2]].map(p => p.map(f2).join(",")).join(" ") + '" fill="' + dia[0] + '" stroke="' + dia[1] + '" stroke-width="1.2"/>');
+        if (op.k === "diamond") o.push('<polygon points="' + (op.hex ? [[x + h / 2, y], [x + w - h / 2, y], [x + w, y + h / 2], [x + w - h / 2, y + h], [x + h / 2, y + h], [x, y + h / 2]] : [[x + w / 2, y], [x + w, y + h / 2], [x + w / 2, y + h], [x, y + h / 2]]).map(p => p.map(f2).join(",")).join(" ") + '" fill="' + dia[0] + '" stroke="' + dia[1] + '" stroke-width="1.2"/>');
         else { const [of, os] = op.kind === "accent" ? nodeCol("accent") : [C.WHITE, C.INK]; o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="' + f2(h / 2) + '" fill="' + of + '" stroke="' + os + '" stroke-width="' + (NODE_W[op.kind] || 1.2) + '"/>'); }
-        const n = op.lines.length; op.lines.forEach((l, i) => o.push(T(x + w / 2, y + h / 2 + (i - (n - 1) / 2) * op.size * 1.25 + op.size * 0.35, l, C.INK, op.size, 'font-weight="700" text-anchor="middle"')));
+        const n = op.lines.length; op.lines.forEach((l, i) => o.push(T(x + w / 2, y + h / 2 + (i - (n - 1) / 2) * op.size * 1.25 + op.size * 0.35, l, C.INK, op.size, (op.bold === false ? "" : 'font-weight="700" ') + 'text-anchor="middle"')));
       } else if (op.k === "line") {
         const p = op.conn ? connPoints(op.conn.S, op.conn.E, op.conn.orient, op.conn.type, 12, op.conn.adj) : op.pts, d = "M " + p.map(q => q.map(f2).join(",")).join(" L ");
-        o.push('<path d="' + d + '" fill="none" stroke="' + op.color + '" stroke-width="' + op.width + '"' + (op.dash ? ' stroke-dasharray="5,4"' : "") + (op.arrow ? ' marker-end="url(#a' + op.color.slice(1) + ')"' : "") + "/>");
+        o.push('<path d="' + d + '" fill="none" stroke="' + op.color + '" stroke-width="' + op.width + '"' + (op.dash ? ' stroke-dasharray="5,4"' : "") + (op.arrow ? ' marker-end="url(#' + (op.head && op.head !== "tri" ? op.head : "a" + op.color.slice(1)) + ')"' : "") + "/>");
       } else if (op.k === "label") {
         const ww = tw(op.t, op.size) + 8, lx = { middle: op.x - ww / 2, start: op.x - 4, end: op.x - ww + 4 }[op.anchor];
         if (op.mask) o.push('<rect x="' + f2(lx) + '" y="' + f2(op.y - op.size) + '" width="' + f2(ww) + '" height="' + f2(op.size * 1.35) + '" fill="' + C.WHITE + '"/>');
         o.push(T(op.x, op.y, op.t, op.color, op.size, (op.bold ? 'font-weight="700" ' : "") + 'text-anchor="' + op.anchor + '"'));
+      } else if (op.k === "card") {
+        const [fill, st] = nodeCol(op.kind);
+        o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="4" fill="' + fill + '" stroke="' + st + '" stroke-width="1.2"/>');
+        for (const sy of op.seps) o.push('<line x1="' + f2(x) + '" y1="' + f2(y + sy) + '" x2="' + f2(x + w) + '" y2="' + f2(y + sy) + '" stroke="' + st + '" stroke-width="0.8"/>');
+        o.push(T(x + w / 2, y + (op.seps[0] || h) / 2 + op.size * 0.35, op.title, C.INK, op.size, 'font-weight="700" text-anchor="middle"'));
+        for (const r of op.rows) o.push(T(x + r.x, y + r.y, r.t, C.INK, r.size));
+      } else if (op.k === "solid") {
+        if (op.shape === "rect") o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="2" fill="' + C.INK + '"/>');
+        else { o.push('<ellipse cx="' + f2(x + w / 2) + '" cy="' + f2(y + h / 2) + '" rx="' + f2(w / 2) + '" ry="' + f2(h / 2) + '" fill="' + (op.ring ? C.WHITE : C.INK) + '" stroke="' + C.INK + '" stroke-width="1.2"/>');
+          if (op.ring) o.push('<ellipse cx="' + f2(x + w / 2) + '" cy="' + f2(y + h / 2) + '" rx="' + f2(w * 0.3) + '" ry="' + f2(h * 0.3) + '" fill="' + C.INK + '"/>'); }
+      } else if (op.k === "poly") {
+        o.push('<polygon points="' + op.pts.map(p => p.map(f2).join(",")).join(" ") + '" fill="' + op.color + '"/>');
       } else if (op.k === "frame") {
         o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="4" fill="none" stroke="' + C.INK + '" stroke-opacity="0.45" stroke-width="1"/>');
         o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="40" height="18" fill="' + C.INK + '" fill-opacity="0.08"/>' + T(x + 20, y + 13, op.tab, C.INK, 11, 'font-weight="700" text-anchor="middle"'));

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// combo-diagram CLI: combo-diagram a.puml [b.puml ...] --out DIR [--pptx FILE] [--header TEXT] [--size fit|grow] [--min-pt N] [--font NAME] [--font-file PATH] [--color rich|plain] [--splines auto|ortho|spline|polyline] [--lines connector|route] [--no-png]
+// combo-diagram CLI: combo-diagram a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT] [--size fit|grow] [--min-pt N] [--font NAME] [--font-file PATH] [--color rich|plain] [--splines auto|ortho|spline|polyline] [--lines connector|route] [--no-png]
 import fs from "fs"; import path from "path";
 import { render } from "../src/index.js";
 const a = process.argv.slice(2), opt = { png: true }, inputs = [];
@@ -9,7 +9,7 @@ for (const [k, n] of [["--out", "outDir"], ["--pptx", "pptx"], ["--header", "hea
 const mp = val("--min-pt"); if (mp) opt.minPt = +mp;
 const np = a.indexOf("--no-png"); if (np >= 0) { a.splice(np, 1); opt.png = false; }
 if (!opt.outDir) { console.error("--out is required"); process.exit(2); }
-for (const f of a) inputs.push({ name: path.basename(f).replace(/\.[^.]+$/, ""), source: fs.readFileSync(f, "utf8") });
+for (const f of a) inputs.push({ name: path.basename(f).replace(/\.[^.]+$/, ""), source: fs.readFileSync(f, "utf8"), path: f });
 const r = await render(inputs, opt);
 console.log(r.report);
 process.exit(0);

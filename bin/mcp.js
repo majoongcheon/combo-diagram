@@ -6,10 +6,10 @@ const VERSION = JSON.parse(fs.readFileSync(new URL("../package.json", import.met
 const GUIDE = fs.readFileSync(new URL("../src/guide.md", import.meta.url), "utf8");
 const TOOLS = [
   { name: "render_diagram",
-    description: "Draw use case, sequence, architecture or decision-flow diagrams from PlantUML text. Writes SVG + PNG per diagram and one editable PowerPoint file (one slide per diagram, shapes with glued connectors). Returns file paths and a check report (fill ratio, small text, overflow, label overlap). Call diagram_guide first if unsure of the syntax.",
+    description: "Draw use case, sequence, architecture or decision-flow diagrams from PlantUML text. Writes SVG + PNG per diagram and one editable PowerPoint file (one slide per diagram, shapes with glued connectors). Returns file paths and a check report (fill ratio, small text, overflow, label overlap). Also accepts an SVG exported by PlantUML (-tsvg) for diagram types this tool cannot lay out (class, state, ERD, mindmap, activity with loops or swimlanes): the PlantUML layout is kept and redrawn as editable shapes. Call diagram_guide first if unsure of the syntax.",
     inputSchema: { type: "object", required: ["out_dir"], properties: {
-      diagrams: { type: "array", description: "Diagrams to draw, in slide order.", items: { type: "object", required: ["name", "puml"], properties: { name: { type: "string", description: "File name without extension" }, puml: { type: "string", description: "PlantUML text" } } } },
-      files: { type: "array", items: { type: "string" }, description: "Paths of .puml files (alternative to diagrams)" },
+      diagrams: { type: "array", description: "Diagrams to draw, in slide order.", items: { type: "object", required: ["name"], properties: { name: { type: "string", description: "File name without extension" }, puml: { type: "string", description: "PlantUML text" }, svg: { type: "string", description: "Instead of puml: SVG text exported by PlantUML (-tsvg)" } } } },
+      files: { type: "array", items: { type: "string" }, description: "Paths of .puml files, or .svg files exported by PlantUML (alternative to diagrams)" },
       out_dir: { type: "string", description: "Absolute output folder" },
       pptx: { type: "string", description: "PowerPoint file name or absolute path (default: diagrams.pptx in out_dir; empty string = no pptx)" },
       header: { type: "string", description: "Small header line on every slide" },
@@ -26,12 +26,12 @@ const text = (t, isError) => ({ content: [{ type: "text", text: t }], ...(isErro
 async function call(name, a = {}) {
   if (name === "diagram_guide") return text(GUIDE);
   if (name !== "render_diagram") throw Object.assign(new Error("unknown tool " + name), { code: -32602 });
-  const inputs = (a.diagrams || []).map(d => ({ name: String(d.name).replace(/[\\/:*?"<>|]/g, "_"), source: d.puml }));
-  for (const f of a.files || []) inputs.push({ name: path.basename(f).replace(/\.[^.]+$/, ""), source: fs.readFileSync(f, "utf8") });
+  const inputs = (a.diagrams || []).map(d => ({ name: String(d.name).replace(/[\\/:*?"<>|]/g, "_"), source: d.puml ?? d.svg ?? "", svg: d.puml == null && d.svg != null }));
+  for (const f of a.files || []) inputs.push({ name: path.basename(f).replace(/\.[^.]+$/, ""), source: fs.readFileSync(f, "utf8"), path: f, svg: /\.svg$/i.test(f) });
   if (!inputs.length) return text("Give diagrams or files.", true);
   if (!a.out_dir) return text("out_dir is required.", true);
   const pptx = a.pptx === "" ? null : path.resolve(a.out_dir, a.pptx || "diagrams.pptx");
-  for (const i of inputs) fs.mkdirSync(a.out_dir, { recursive: true }), fs.writeFileSync(path.join(a.out_dir, i.name + ".puml"), i.source);
+  for (const i of inputs) { fs.mkdirSync(a.out_dir, { recursive: true }); if (!i.svg) fs.writeFileSync(path.join(a.out_dir, i.name + ".puml"), i.source); else if (!i.path) fs.writeFileSync(path.join(a.out_dir, i.name + ".plantuml.svg"), i.source); }
   const r = await render(inputs, { outDir: a.out_dir, pptx, header: a.header, size: a.size || "fit", minPt: a.min_pt || 1.0, font: a.font, fontFile: a.font_file, color: a.color || "rich", splines: a.splines || "auto" });
   return text(r.report);
 }

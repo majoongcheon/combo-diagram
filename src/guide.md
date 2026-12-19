@@ -33,4 +33,5 @@ Rules
 - Keep to about 12 boxes per architecture diagram and 7 participants per sequence diagram; split larger ones.
 - Colors are picked from words (person, service, storage, model/AI). If a color is wrong, give the color in the .puml or fix it in PowerPoint.
 - Read the returned check report. Fix "low fill", "text overflow", "label overlap" by editing the .puml (change direction, shorten text, split) and render again.
-- Unsupported: packages, "note left of", loops in activity diagrams, swimlanes. Ignored lines are listed in the report.
+- Unsupported here: packages, "note left of", loops in activity diagrams, swimlanes, class / state / ERD / mindmap. Ignored lines are listed in the report.
+- For those, draw with PlantUML (java -jar plantuml.jar -tsvg -charset UTF-8 a.puml) and pass the SVG: files: ["/abs/a.svg"] or diagrams: [{name, svg}]. The PlantUML layout is kept and redrawn as editable shapes; "approximation" lines in the report are information only.
