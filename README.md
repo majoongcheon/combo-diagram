@@ -51,6 +51,11 @@ Replace `/path/to/combo-diagram` with the folder you cloned (Windows: `C:/Users/
 claude mcp add --scope user combo-diagram -- node /path/to/combo-diagram/bin/mcp.js
 ```
 
+No clone (needs Git; npx downloads and caches it) · 받지 않고 바로 쓰기(Git 필요, npx 가 받아 둠):
+```
+claude mcp add --scope user combo-diagram -- npx -y -p github:majoongcheon/combo-diagram combo-diagram-mcp
+```
+
 **Claude Desktop** — Settings › Developer › Edit Config (`claude_desktop_config.json`), then restart:
 ```json
 { "mcpServers": { "combo-diagram": { "command": "node", "args": ["/path/to/combo-diagram/bin/mcp.js"] } } }
