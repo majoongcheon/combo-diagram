@@ -1,0 +1,133 @@
+// Editable PowerPoint writer (OOXML by hand, zipped with fflate).
+// Lines with .conn become connectors glued to shapes (stCxn/endCxn); text uses theme fonts (+mn-lt/+mn-ea) and normAutofit.
+import { zipSync, strToU8 } from "fflate";
+import { C, nodeCol, zoneCol, NODE_W, DIAMOND } from "./style.js";
+const x = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const E = v => Math.round(v);
+const hex = c => c.replace("#", "").toUpperCase();
+const HANGUL = /[\u{3131}-\u{D7A3}]/u;
+const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+
+class Slide {
+  constructor() { this.id = 1; this.sp = []; this.map = {}; }
+  nid() { return ++this.id; }
+  run(t, o) {
+    return '<a:r><a:rPr lang="' + (HANGUL.test(t) ? "ko-KR" : "en-US") + '" sz="' + Math.max(100, Math.round(o.pt * 100)) + '" b="' + (o.bold ? 1 : 0) + '" dirty="0"><a:solidFill><a:srgbClr val="' + hex(o.color) + '"/></a:solidFill><a:latin typeface="' + (o.major ? "+mj-lt" : "+mn-lt") + '"/><a:ea typeface="' + (o.major ? "+mj-ea" : "+mn-ea") + '"/></a:rPr><a:t>' + x(t) + "</a:t></a:r>";
+  }
+  body(paras, o = {}) {
+    const al = { middle: "ctr", start: "l", end: "r" }[o.align || "middle"];
+    return '<p:txBody><a:bodyPr wrap="' + (o.nowrap ? "none" : "square") + '" lIns="0" tIns="0" rIns="0" bIns="0" anchor="' + (o.anchor || "ctr") + '" rtlCol="0">' + (o.fit === false ? "<a:noAutofit/>" : "<a:normAutofit/>") + "</a:bodyPr><a:lstStyle/>" +
+      (paras.length ? paras.map(p => '<a:p><a:pPr algn="' + al + '"/>' + this.run(p.t, p) + "</a:p>").join("") : "<a:p/>") + "</p:txBody>";
+  }
+  shape({ id, name, geom, adj, x0, y0, w, h, fill, line, lw, dash, paras, text = {} }) {
+    const i = this.nid(); if (id) this.map[id] = i;
+    const fl = fill ? '<a:solidFill><a:srgbClr val="' + hex(fill) + '"/></a:solidFill>' : "<a:noFill/>";
+    const ln = line ? '<a:ln w="' + E(lw) + '"><a:solidFill><a:srgbClr val="' + hex(line) + '"/></a:solidFill>' + (dash ? '<a:prstDash val="dash"/>' : "") + "</a:ln>" : "<a:ln><a:noFill/></a:ln>";
+    this.sp.push('<p:sp><p:nvSpPr><p:cNvPr id="' + i + '" name="' + x(name || "Shape " + i) + '"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="' + E(x0) + '" y="' + E(y0) + '"/><a:ext cx="' + E(Math.max(w, 1)) + '" cy="' + E(Math.max(h, 1)) + '"/></a:xfrm><a:prstGeom prst="' + geom + '"><a:avLst>' + (adj != null ? '<a:gd name="adj" fmla="val ' + Math.round(adj * 100000) + '"/>' : "") + "</a:avLst></a:prstGeom>" + fl + ln + "</p:spPr>" +
+      this.body(paras || [], text) + "</p:sp>");
+    return i;
+  }
+  ln(line, lw, dash, arrow) { return '<a:ln w="' + E(lw) + '"><a:solidFill><a:srgbClr val="' + hex(line) + '"/></a:solidFill>' + (dash ? '<a:prstDash val="dash"/>' : "") + (arrow ? '<a:tailEnd type="triangle" w="med" len="med"/>' : "") + "</a:ln>"; }
+  freeform({ pts, line, lw, dash, arrow }) {
+    const i = this.nid(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(1, Math.max(...xs) - x0), h = Math.max(1, Math.max(...ys) - y0);
+    const path = pts.map((p, k) => (k ? "<a:lnTo>" : "<a:moveTo>") + '<a:pt x="' + E(p[0] - x0) + '" y="' + E(p[1] - y0) + '"/>' + (k ? "</a:lnTo>" : "</a:moveTo>")).join("");
+    this.sp.push('<p:sp><p:nvSpPr><p:cNvPr id="' + i + '" name="Line ' + i + '"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="' + E(x0) + '" y="' + E(y0) + '"/><a:ext cx="' + E(w) + '" cy="' + E(h) + '"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="' + E(w) + '" h="' + E(h) + '" fill="none">' + path + "</a:path></a:pathLst></a:custGeom><a:noFill/>" + this.ln(line, lw, dash, arrow) + "</p:spPr></p:sp>");
+  }
+  connector({ a, b, sa, sb, S, E: En, orient, type, adj, line, lw, dash, arrow }) {
+    // vertical bent/curved connectors = horizontal preset rotated 90deg; flips chosen so path start/end land on S/E
+    const i = this.nid(), dx = En[0] - S[0], dy = En[1] - S[1], cx = (S[0] + En[0]) / 2, cy = (S[1] + En[1]) / 2;
+    let rot = 0, fH, fV, w, h;
+    if (orient === "h" || type === "straight") { w = Math.abs(dx); h = Math.abs(dy); fH = dx < 0; fV = dy < 0; }
+    else { rot = 5400000; w = Math.abs(dy); h = Math.abs(dx); fH = dy < 0; fV = dx > 0; }
+    const prst = { straight: "straightConnector1", elbow: "bentConnector2", bent: "bentConnector3", curved: "curvedConnector3" }[type];
+    const av = type === "bent" && adj != null && Math.abs(adj - 0.5) > 0.001 ? '<a:gd name="adj1" fmla="val ' + Math.round(adj * 100000) + '"/>' : "";
+    const st = a != null && this.map[a] != null ? '<a:stCxn id="' + this.map[a] + '" idx="' + sa + '"/>' : "", en = b != null && this.map[b] != null ? '<a:endCxn id="' + this.map[b] + '" idx="' + sb + '"/>' : "";
+    this.sp.push('<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="' + i + '" name="Connector ' + i + '"/><p:cNvCxnSpPr>' + st + en + '</p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm' + (rot ? ' rot="' + rot + '"' : "") + (fH ? ' flipH="1"' : "") + (fV ? ' flipV="1"' : "") + '><a:off x="' + E(cx - w / 2) + '" y="' + E(cy - h / 2) + '"/><a:ext cx="' + E(w) + '" cy="' + E(h) + '"/></a:xfrm><a:prstGeom prst="' + prst + '"><a:avLst>' + av + '</a:avLst></a:prstGeom><a:noFill/>' + this.ln(line, lw, dash, arrow) + "</p:spPr></p:cxnSp>");
+  }
+  xml() { return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ' + NS + '><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>' + this.sp.join("") + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>'; }
+}
+
+export function drawDiagram(s, d, ox, oy, sc, tw) {
+  // z-order: zones/frames, plain lines, connectors, boxes, labels/tags. Box ids are assigned before connectors reference them.
+  const X = v => ox + v * sc, Y = v => oy + v * sc, L = v => v * sc, PT = px => px * sc / 12700;
+  const dia = d.rich ? DIAMOND.rich : DIAMOND.plain;
+  const back = [], lines = [], conns = [], boxes = [], fronts = [];
+  for (const op of d.ops) {
+    if (op.k === "zone") { const [f, st] = zoneCol(op.tone); back.push(() => s.shape({ name: "Zone", geom: "roundRect", adj: 0.03, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(1) })); }
+    else if (op.k === "frame") {
+      back.push(() => s.shape({ name: "Frame", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), line: "#7F899C", lw: L(1) }));
+      fronts.push(() => s.shape({ name: "Frame tab", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(40), h: L(18), fill: "#EBEDF1", paras: [{ t: op.tab, pt: PT(11), bold: true, color: C.INK }], text: { fit: false } }));
+    } else if (op.k === "node") {
+      const [f, st] = nodeCol(op.kind);
+      const paras = [{ t: op.title, pt: PT(op.size), bold: true, color: C.INK }].concat(op.sub ? [{ t: op.sub, pt: PT(op.size - 3), color: C.MUTED }] : []);
+      boxes.push(() => s.shape({ id: op.id, name: op.title, geom: "roundRect", adj: 0.12, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(NODE_W[op.kind] || 1.2), paras }));
+      if (op.tag) { const tc = op.kind === "accent" ? C.ACC : C.SOFT, lw = tw(op.tag, 9) + 10;
+        fronts.push(() => s.shape({ name: "Tag", geom: "roundRect", adj: 0.15, x0: X(op.x + 6), y0: Y(op.y + 6), w: L(lw), h: L(14), line: tc, lw: L(0.8), paras: [{ t: op.tag, pt: PT(9), color: tc }], text: { fit: false, nowrap: true } })); }
+    } else if (op.k === "diamond" || op.k === "oval") {
+      const [f, st] = op.k === "diamond" ? dia : op.kind === "accent" ? nodeCol("accent") : [C.WHITE, C.INK];
+      boxes.push(() => s.shape({ id: op.id, name: op.lines.join(" "), geom: op.k === "diamond" ? "diamond" : "roundRect", adj: op.k === "oval" ? 0.5 : null, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(NODE_W[op.kind] || 1.2), paras: op.lines.map(t => ({ t, pt: PT(op.size), bold: true, color: C.INK })) }));
+    } else if (op.k === "bar") {
+      boxes.push(() => s.shape({ name: "Note", geom: "roundRect", adj: 0.2, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: C.EXT_T, line: C.SOFT, lw: L(0.8), paras: [{ t: op.t, pt: PT(12), color: C.INK }] }));
+    } else if (op.k === "line") {
+      const o = { line: op.color, lw: L(op.width), dash: op.dash, arrow: op.arrow }, pts = op.pts.map(p => [X(p[0]), Y(p[1])]);
+      if (op.conn) conns.push(() => s.connector({ ...op.conn, S: [X(op.conn.S[0]), Y(op.conn.S[1])], E: [X(op.conn.E[0]), Y(op.conn.E[1])], ...o }));
+      else if (pts.length === 2) lines.push(() => s.connector({ S: pts[0], E: pts[1], orient: "h", type: "straight", ...o }));
+      else lines.push(() => s.freeform({ pts, ...o }));
+    } else if (op.k === "label") {
+      const ww = tw(op.t, op.size) + 10, lx = { middle: op.x - ww / 2, start: op.x - 4, end: op.x - ww + 4 }[op.anchor];
+      fronts.push(() => s.shape({ name: "Label", geom: "rect", x0: X(lx), y0: Y(op.y - op.size), w: L(ww), h: L(op.size * 1.35), fill: op.mask ? C.WHITE : null, paras: [{ t: op.t, pt: PT(op.size), bold: op.bold, color: op.color }], text: { align: op.anchor, fit: false, nowrap: true } }));
+    }
+  }
+  for (const f of back) f(); for (const f of lines) f();
+  const at = s.sp.length; for (const f of boxes) f();
+  const boxXml = s.sp.splice(at); for (const f of conns) f(); s.sp.push(...boxXml);
+  for (const f of fronts) f();
+}
+
+const theme = font => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="combo-diagram"><a:themeElements><a:clrScheme name="combo"><a:dk1><a:srgbClr val="000000"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="00143A"/></a:dk2><a:lt2><a:srgbClr val="ECEEF1"/></a:lt2><a:accent1><a:srgbClr val="2E5AA8"/></a:accent1><a:accent2><a:srgbClr val="C2410C"/></a:accent2><a:accent3><a:srgbClr val="2F7D4F"/></a:accent3><a:accent4><a:srgbClr val="6B4FA8"/></a:accent4><a:accent5><a:srgbClr val="B7791F"/></a:accent5><a:accent6><a:srgbClr val="5A6580"/></a:accent6><a:hlink><a:srgbClr val="2E5AA8"/></a:hlink><a:folHlink><a:srgbClr val="6B4FA8"/></a:folHlink></a:clrScheme>' +
+  '<a:fontScheme name="combo"><a:majorFont><a:latin typeface="' + x(font) + '"/><a:ea typeface="' + x(font) + '"/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="' + x(font) + '"/><a:ea typeface="' + x(font) + '"/><a:cs typeface=""/></a:minorFont></a:fontScheme>' +
+  '<a:fmtScheme name="combo"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>';
+const tree = '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree>';
+const rels = list => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + list.map(([id, t, tg]) => '<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/' + t + '" Target="' + tg + '"/>').join("") + "</Relationships>";
+const OD = "officeDocument/2006/relationships/";
+export function growPt(d, minPt) {
+  const fit = Math.min(885 / d.w, 432 / d.h), g = Math.max(fit, minPt);
+  return Math.min(g, (55 * 72 - 72) / d.w, (55 * 72 - 108) / d.h);
+}
+export function buildPptx(items, o) {
+  // items: [{title, d}]; o: {font, header, size, minPt, tw}
+  const IN = 914400, PTE = 12700;
+  let SW = 13.333, SH = 7.5, scales;
+  if (o.size === "grow") {
+    scales = items.map(({ d }) => growPt(d, o.minPt));
+    SW = Math.max(13.333, ...items.map(({ d }, i) => d.w * scales[i] / 72 + 1.0)); SH = Math.max(7.5, ...items.map(({ d }, i) => d.h * scales[i] / 72 + 1.5));
+  } else scales = items.map(({ d }) => Math.min(885 / d.w, 432 / d.h));
+  const files = {}, H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  items.forEach(({ title, d }, i) => {
+    const s = new Slide(), sc = scales[i] * PTE, aw = (SW - 1.0) * IN, ah = (SH - 1.5) * IN;
+    const tb = (x0, y0, w, h, t, pt, bold, color, align, major) => s.shape({ name: "TextBox", geom: "rect", x0, y0, w, h, paras: [{ t, pt, bold, color, major }], text: { align, anchor: "t", fit: false } });
+    if (o.header) tb(0.5 * IN, 0.22 * IN, (SW - 1.3) * IN, 0.3 * IN, o.header, 11, false, C.MUTED, "start");
+    if (title) tb(0.5 * IN, 0.45 * IN, (SW - 1.0) * IN, 0.6 * IN, title, 24, true, C.INK, "start", true);
+    drawDiagram(s, d, 0.5 * IN + (aw - d.w * sc) / 2, 1.2 * IN + (ah - d.h * sc) / 2, sc, o.tw);
+    tb((SW - 1.13) * IN, (SH - 0.45) * IN, 0.9 * IN, 0.35 * IN, String(i + 1), 11, false, C.MUTED, "end");
+    files["ppt/slides/slide" + (i + 1) + ".xml"] = s.xml();
+    files["ppt/slides/_rels/slide" + (i + 1) + ".xml.rels"] = rels([["rId1", OD + "slideLayout", "../slideLayouts/slideLayout1.xml"]]);
+  });
+  const n = items.length, ct = t => "application/vnd.openxmlformats-officedocument." + t + "+xml";
+  files["[Content_Types].xml"] = H + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+    [["/ppt/presentation.xml", ct("presentationml.presentation.main")], ["/ppt/slideMasters/slideMaster1.xml", ct("presentationml.slideMaster")], ["/ppt/slideLayouts/slideLayout1.xml", ct("presentationml.slideLayout")], ["/ppt/theme/theme1.xml", ct("theme")], ["/docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml"], ["/docProps/app.xml", ct("extended-properties")], ...[...Array(n)].map((_, i) => ["/ppt/slides/slide" + (i + 1) + ".xml", ct("presentationml.slide")])]
+      .map(([p, c]) => '<Override PartName="' + p + '" ContentType="' + c + '"/>').join("") + "</Types>";
+  files["_rels/.rels"] = rels([["rId1", OD + "officeDocument", "ppt/presentation.xml"], ["rId2", "package/2006/relationships/metadata/core-properties", "docProps/core.xml"], ["rId3", OD + "extended-properties", "docProps/app.xml"]]);
+  files["docProps/core.xml"] = H + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>combo-diagram</dc:title></cp:coreProperties>';
+  files["docProps/app.xml"] = H + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>combo-diagram</Application><Slides>' + n + "</Slides></Properties>";
+  files["ppt/presentation.xml"] = H + "<p:presentation " + NS + '><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>' + [...Array(n)].map((_, i) => '<p:sldId id="' + (256 + i) + '" r:id="rId' + (i + 3) + '"/>').join("") +
+    '</p:sldIdLst><p:sldSz cx="' + E(SW * IN) + '" cy="' + E(SH * IN) + '"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>';
+  files["ppt/_rels/presentation.xml.rels"] = rels([["rId1", OD + "slideMaster", "slideMasters/slideMaster1.xml"], ["rId2", OD + "theme", "theme/theme1.xml"], ...[...Array(n)].map((_, i) => ["rId" + (i + 3), OD + "slide", "slides/slide" + (i + 1) + ".xml"])]);
+  files["ppt/slideMasters/slideMaster1.xml"] = H + "<p:sldMaster " + NS + '><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>' + tree + '</p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>';
+  files["ppt/slideMasters/_rels/slideMaster1.xml.rels"] = rels([["rId1", OD + "slideLayout", "../slideLayouts/slideLayout1.xml"], ["rId2", OD + "theme", "../theme/theme1.xml"]]);
+  files["ppt/slideLayouts/slideLayout1.xml"] = H + "<p:sldLayout " + NS + ' type="blank" preserve="1"><p:cSld name="Blank">' + tree + "</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>";
+  files["ppt/slideLayouts/_rels/slideLayout1.xml.rels"] = rels([["rId1", OD + "slideMaster", "../slideMasters/slideMaster1.xml"]]);
+  files["ppt/theme/theme1.xml"] = theme(o.font);
+  const z = {}; for (const [k, v] of Object.entries(files)) z[k] = strToU8(v);
+  return { bytes: zipSync(z, { level: 6 }), slide: [SW, SH], scales };
+}

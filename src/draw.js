@@ -1,0 +1,69 @@
+// 구조에서의 위치: layout.js 가 그림 요소(ops)를 쌓고, svg() 는 미리보기 SVG, pptx.js 는 같은 ops 로 고칠 수 있는 도형을 만든다.
+// 연결선(conn)은 PowerPoint 연결선과 같은 모양(곧은 선 · 꺾인 선 · S자 곡선)으로 그려 SVG 와 pptx 가 같게 보인다(2026-12-19).
+import { C, nodeCol, zoneCol, NODE_W, DIAMOND } from "./style.js";
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const f2 = v => Math.round(v * 100) / 100;
+// 연결점 좌표: 0 위 · 1 왼쪽 · 2 아래 · 3 오른쪽 (PowerPoint 사각형 · 마름모의 연결점 순서)
+export const site = (b, i) => [[b.x + b.w / 2, b.y], [b.x, b.y + b.h / 2], [b.x + b.w / 2, b.y + b.h], [b.x + b.w, b.y + b.h / 2]][i];
+export function connPoints(S, E, orient, type, n = 12, adj = 0.5) {
+  // 연결선 모양을 점 목록으로(겹침 검사 · 글 위치용). orient: 'h' 가로로 나가는 선, 'v' 세로로 나가는 선
+  if (type === "straight") return [S, E];
+  const sw = ([x, y]) => orient === "h" ? [x, y] : [y, x];
+  const [sx, sy] = sw(S), [ex, ey] = sw(E), mx = (sx + ex) / 2, my = (sy + ey) / 2, h = ey - sy;
+  let pts;
+  if (type === "bent") { const bx = sx + (ex - sx) * (adj ?? 0.5); pts = [[sx, sy], [bx, sy], [bx, ey], [ex, ey]]; }
+  else if (type === "elbow") pts = [[sx, sy], [ex, sy], [ex, ey]];
+  else {
+    const x1 = (sx + mx) / 2, x3 = (ex + mx) / 2, cub = (p0, p1, p2, p3) => [...Array(n)].map((_, k) => { const t = (k + 1) / n, a = (1 - t) ** 3, b = 3 * (1 - t) ** 2 * t, c = 3 * (1 - t) * t * t, d = t ** 3; return [a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]]; });
+    pts = [[sx, sy], ...cub([sx, sy], [x1, sy], [mx, sy + h / 4], [mx, my]), ...cub([mx, my], [mx, sy + 3 * h / 4], [x3, ey], [ex, ey])];
+  }
+  return pts.map(sw);
+}
+export class D {
+  constructor(w, h, rich) { this.w = w; this.h = h; this.rich = rich; this.ops = []; }
+  zone(x, y, w, h, label, tone) { this.ops.push({ k: "zone", x, y, w, h, label, tone }); }
+  node(id, x, y, w, h, title, sub = "", tag = "", kind = "", size = 15) { this.ops.push({ k: "node", id, x, y, w, h, title, sub, tag, kind, size }); }
+  diamond(id, cx, cy, w, h, lines, size = 13) { this.ops.push({ k: "diamond", id, x: cx - w / 2, y: cy - h / 2, w, h, lines, size }); }
+  oval(id, x, y, w, h, lines, size = 13, kind = "") { this.ops.push({ k: "oval", id, x, y, w, h, lines, size, kind }); }
+  line(pts, color = C.MUTED, o = {}) { this.ops.push({ k: "line", pts, color, dash: !!o.dash, arrow: o.arrow !== false, width: o.width || 1.3, conn: o.conn || null }); }
+  label(x, y, t, color = C.MUTED, size = 11, anchor = "middle", mask = true, bold = false) { this.ops.push({ k: "label", x, y, t, color, size, anchor, mask, bold }); }
+  frame(x, y, w, h, tab) { this.ops.push({ k: "frame", x, y, w, h, tab }); }
+  bar(x, y, w, h, t) { this.ops.push({ k: "bar", x, y, w, h, t }); }
+  svg(font, tw) {
+    const F = esc(font); const o = ['<svg viewBox="0 0 ' + f2(this.w) + " " + f2(this.h) + '" xmlns="http://www.w3.org/2000/svg">',
+      "<defs>" + [C.MUTED, C.ACC, C.LINK, C.INK].map(c => '<marker id="a' + c.slice(1) + '" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="' + c + '"/></marker>').join("") + "</defs>",
+      '<rect width="100%" height="100%" fill="' + C.WHITE + '"/>'];
+    const T = (x, y, t, fill, size, extra = "") => '<text x="' + f2(x) + '" y="' + f2(y) + '" fill="' + fill + '" font-size="' + size + '" font-family="' + F + '" ' + extra + ">" + esc(t) + "</text>";
+    const dia = this.rich ? DIAMOND.rich : DIAMOND.plain;
+    for (const op of this.ops) {
+      const { x, y, w, h } = op;
+      if (op.k === "zone") { const [zf, zs] = zoneCol(op.tone); o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="8" fill="' + zf + '" stroke="' + zs + '" stroke-width="1"/>'); }
+      else if (op.k === "node") {
+        const [fill, st] = nodeCol(op.kind);
+        o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="6" fill="' + fill + '" stroke="' + st + '" stroke-width="' + (NODE_W[op.kind] || 1.2) + '"/>');
+        if (op.tag) { const tc = op.kind === "accent" ? C.ACC : C.SOFT, lw = tw(op.tag, 9) + 10;
+          o.push('<rect x="' + f2(x + 6) + '" y="' + f2(y + 6) + '" width="' + f2(lw) + '" height="14" rx="2" fill="none" stroke="' + tc + '" stroke-width="0.8"/>' + T(x + 6 + lw / 2, y + 17, op.tag, tc, 9, 'text-anchor="middle"')); }
+        const cy = y + h / 2 + (op.sub ? -2 : op.size * 0.35);
+        o.push(T(x + w / 2, cy, op.title, C.INK, op.size, 'font-weight="700" text-anchor="middle"'));
+        if (op.sub) o.push(T(x + w / 2, y + h / 2 + op.size * 0.9 + 2, op.sub, C.MUTED, op.size - 3, 'text-anchor="middle"'));
+      } else if (op.k === "diamond" || op.k === "oval") {
+        if (op.k === "diamond") o.push('<polygon points="' + [[x + w / 2, y], [x + w, y + h / 2], [x + w / 2, y + h], [x, y + h / 2]].map(p => p.map(f2).join(",")).join(" ") + '" fill="' + dia[0] + '" stroke="' + dia[1] + '" stroke-width="1.2"/>');
+        else { const [of, os] = op.kind === "accent" ? nodeCol("accent") : [C.WHITE, C.INK]; o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="' + f2(h / 2) + '" fill="' + of + '" stroke="' + os + '" stroke-width="' + (NODE_W[op.kind] || 1.2) + '"/>'); }
+        const n = op.lines.length; op.lines.forEach((l, i) => o.push(T(x + w / 2, y + h / 2 + (i - (n - 1) / 2) * op.size * 1.25 + op.size * 0.35, l, C.INK, op.size, 'font-weight="700" text-anchor="middle"')));
+      } else if (op.k === "line") {
+        const p = op.conn ? connPoints(op.conn.S, op.conn.E, op.conn.orient, op.conn.type, 12, op.conn.adj) : op.pts, d = "M " + p.map(q => q.map(f2).join(",")).join(" L ");
+        o.push('<path d="' + d + '" fill="none" stroke="' + op.color + '" stroke-width="' + op.width + '"' + (op.dash ? ' stroke-dasharray="5,4"' : "") + (op.arrow ? ' marker-end="url(#a' + op.color.slice(1) + ')"' : "") + "/>");
+      } else if (op.k === "label") {
+        const ww = tw(op.t, op.size) + 8, lx = { middle: op.x - ww / 2, start: op.x - 4, end: op.x - ww + 4 }[op.anchor];
+        if (op.mask) o.push('<rect x="' + f2(lx) + '" y="' + f2(op.y - op.size) + '" width="' + f2(ww) + '" height="' + f2(op.size * 1.35) + '" fill="' + C.WHITE + '"/>');
+        o.push(T(op.x, op.y, op.t, op.color, op.size, (op.bold ? 'font-weight="700" ' : "") + 'text-anchor="' + op.anchor + '"'));
+      } else if (op.k === "frame") {
+        o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="4" fill="none" stroke="' + C.INK + '" stroke-opacity="0.45" stroke-width="1"/>');
+        o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="40" height="18" fill="' + C.INK + '" fill-opacity="0.08"/>' + T(x + 20, y + 13, op.tab, C.INK, 11, 'font-weight="700" text-anchor="middle"'));
+      } else if (op.k === "bar") {
+        o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="4" fill="' + C.EXT_T + '" stroke="' + C.SOFT + '" stroke-width="0.8"/>' + T(x + w / 2, y + h / 2 + 4, op.t, C.INK, 12, 'text-anchor="middle"'));
+      }
+    }
+    o.push("</svg>"); return o.join("\n");
+  }
+}

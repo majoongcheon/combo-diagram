@@ -1,0 +1,36 @@
+# combo-diagram guide (PlantUML subset)
+Write diagram content as PlantUML text; layout is automatic. One diagram per item; "title" becomes the slide title.
+
+Sequence (any "participant", or alt/opt):
+  actor "Customer" as C
+  participant "Order API\nmain service" as A #FBEAE5     (#red-ish color = accent; "\n" adds a subtitle)
+  C -> A : 1. place order        ("1." becomes a circled number)
+  A --> C : order id             (-- = reply, dashed)
+  A -[#C2410C]> B : key call     (orange accent arrow; #2e5aa8 = blue)
+  A -> A : self call
+  alt approved / else rejected / end ; opt ... end
+  note over A, B : text
+
+Use case / architecture (no participant, no ":text;" lines):
+  left to right direction
+  actor "Seller" as S
+  usecase "UC1 Search" as U1
+  rectangle "Order API" as API #FBEAE5
+  database "Orders DB" as DB
+  rectangle "Cloud" { ...nodes... }   (group / zone)
+  S --> U1 : label ;  U3 ..> U2 : <<include>>   (.. = dashed)
+
+Decision flow (":text;" or "if (...)"):
+  :New build ready;               (first action = rounded start)
+  if (Tests pass ?) then (no)
+    :Stop release; <<#EEEEEE>>    (gray = rejected path; <<#FFF1E6>> = orange result)
+  endif
+  :Deploy; <<#FFF1E6>>
+
+Rules
+- Check every arrow's direction, sender and receiver against the source material; add nothing that is not in it.
+- Accent (red/orange) only the one or two key items per diagram.
+- Keep to about 12 boxes per architecture diagram and 7 participants per sequence diagram; split larger ones.
+- Colors are picked from words (person, service, storage, model/AI). If a color is wrong, give the color in the .puml or fix it in PowerPoint.
+- Read the returned check report. Fix "low fill", "text overflow", "label overlap" by editing the .puml (change direction, shorten text, split) and render again.
+- Unsupported: packages, "note left of", loops in activity diagrams, swimlanes. Ignored lines are listed in the report.

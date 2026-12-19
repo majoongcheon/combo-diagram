@@ -1,0 +1,218 @@
+// 구조에서의 위치: index.js 가 부른다. 그림 자료(P)를 좌표로 바꿔 D(그림 요소 목록)를 만든다. Python 판 seq · graph_diagram 을 옮겼다.
+// 순서 그림은 글자 길이로 참여자 간격을 정하고, 나머지는 Graphviz(wasm, 설치 필요 없음)가 위치를 정한다.
+// 선 글 · 구역 이름은 크기를 고정한 빈 표로 Graphviz 에 넘긴다: 글꼴 측정을 Graphviz 에 맡기지 않아 어느 PC 에서나 같은 배치가 나온다(2026-12-19 시험: 설치판 dot 과 차이 0).
+// 선은 PowerPoint 연결선(상자에 붙어 상자를 옮기면 따라옴)으로 그리고, 연결선이 다른 상자를 지나면 Graphviz 경로(붙지 않는 선)로 둔다.
+import { Graphviz } from "@hpcc-js/wasm-graphviz";
+import { D, connPoints, site } from "./draw.js";
+import { C, roleKind, isHuman, colorOf } from "./style.js";
+let GV = null;
+const CIRC = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮";
+const circ = t => { const m = t.match(/^(\d+)\.\s*(.*)$/); return m && +m[1] > 0 && +m[1] <= 15 ? CIRC[+m[1] - 1] + " " + m[2] : t; };
+
+export function seqDiagram(P, tw, rich) {
+  const ids = [...P.order];
+  for (const e of P.edges) for (const x of [e.a, e.b]) if (!P.parts[x]) { P.parts[x] = { kind: "participant", name: x, sub: "", accent: false }; ids.push(x); }
+  const idx = Object.fromEntries(ids.map((a, i) => [a, i]));
+  const parts = ids.map(a => { const p = P.parts[a]; return [p.name, p.sub, p.kind === "actor" ? (roleKind(p, rich) === "user" ? "user" : "actor") : (p.accent ? "accent" : roleKind(p, rich))]; });
+  const steps = [];
+  for (const s of P.steps) {
+    if (s[0] === "msg") { const e = P.edges[s[1]], a = idx[e.a], b = idx[e.b];
+      const dflt = ["actor", "user"].includes(parts[a][2]) || ["actor", "user"].includes(parts[b][2]) ? C.LINK : C.MUTED;
+      const c = colorOf(e.col, dflt), t = circ(e.t); steps.push(a === b ? ["s", a, t, c] : ["m", a, b, t, c, e.dashSeq]); }
+    else if (s[0] === "note") steps.push(["note", idx[s[1]], idx[s[2]], s[3]]);
+    else steps.push(s);
+  }
+  const n = parts.length;
+  const bws = parts.map(([nm, sub]) => Math.max(120, Math.max(tw(nm, 14), tw(sub, 11)) + 40));
+  const gaps = [...Array(Math.max(0, n - 1))].map((_, i) => bws[i] / 2 + bws[i + 1] / 2 + 30);
+  let rmar = bws[n - 1] / 2 + 20;
+  const sum = (a, i, j) => a.slice(i, j).reduce((x, y) => x + y, 0);
+  for (const st of steps) {
+    if (st[0] === "m") { const [a, bb] = [st[1], st[2]].sort((x, y) => x - y), need = tw(st[3], 12) + 50, have = sum(gaps, a, bb);
+      if (have < need) { const add = (need - have) / (bb - a); for (let i = a; i < bb; i++) gaps[i] += add; } }
+    else if (st[0] === "s") { const i = st[1], need = 54 + tw(st[2], 12) + 30, have = sum(gaps, i) + rmar;
+      if (have < need) { const k = gaps.length - i + 1, add = (need - have) / k; for (let j = i; j < gaps.length; j++) gaps[j] += add; rmar += add; } }
+  }
+  const px = [bws[0] / 2 + 20]; for (const g of gaps) px.push(px[px.length - 1] + g);
+  const W = px[px.length - 1] + rmar;
+  let y = 72, lay = [];
+  for (const st of steps) {
+    const k = st[0];
+    if (k === "m") { y += 44; lay.push([st, y]); } else if (k === "s") { y += 36; lay.push([st, y]); y += 22; }
+    else if (k === "alt" || k === "opt") { y += 34; lay.push([st, y]); } else if (k === "else") { y += 32; lay.push([st, y]); }
+    else if (k === "end") { y += 20; lay.push([["end"], y]); } else if (k === "note") { y += 40; lay.push([st, y]); }
+  }
+  let H = y + 20 + 60 + 12; const want = W / 2.05;
+  if (H < want) { const f = (want - 112) / (H - 112); lay = lay.map(([st, yy]) => [st, 72 + (yy - 72) * f]); H = want; }
+  const d = new D(W, H, rich), top = 20, bot = H - 60 - 8;
+  px.forEach((x, i) => d.line([[x, 76], [x, bot + 6]], C.GRID, { dash: true, arrow: false, width: 1, conn: { a: "p" + i + "t", b: "p" + i + "b", sa: 2, sb: 0, S: [x, 76], E: [x, bot + 6], orient: "v", type: "straight" } }));
+  const frames = [], cur = [];
+  for (const [st, yy] of lay) {
+    if (st[0] === "alt" || st[0] === "opt") cur.push({ st, y: yy, idx: new Set(), els: [], ext: 0 });
+    else if (st[0] === "else") cur[cur.length - 1].els.push([st, yy]);
+    else if (st[0] === "end") { const f = cur.pop(); f.y2 = yy; frames.push(f); }
+    else if (cur.length) {
+      let ids, ext;
+      if (st[0] === "s") { ids = [st[1]]; ext = px[st[1]] + 54 + tw(st[2], 12) + 12; }
+      else if (st[0] === "m") { ids = [st[1], st[2]]; ext = (px[st[1]] + px[st[2]]) / 2 + tw(st[3], 12) / 2 + 12; }
+      else { ids = [st[1], st[2]]; ext = 0; }
+      for (const f of cur) { ids.forEach(i => f.idx.add(i)); f.ext = Math.max(f.ext, ext); }
+    }
+  }
+  for (const f of frames) {
+    if (!f.idx.size) continue; const xs = [...f.idx].map(i => px[i]);
+    let lo = Math.min(...xs) - 60, hi = Math.max(Math.max(...xs) + 60, f.ext);
+    const guard = Math.max(tw("[" + f.st[1] + "]", 11), ...f.els.map(([es]) => tw("[" + es[1] + "]", 11)));
+    hi = Math.max(hi, lo + guard + 70); lo = Math.max(lo, 8); hi = Math.min(hi, W - 8);
+    d.frame(lo, f.y - 16, hi - lo, f.y2 - f.y + 10, f.st[0]);
+    d.label(lo + 48, f.y - 3, "[" + f.st[1] + "]", C.INK, 11, "start", false, true);
+    for (const [es, ey] of f.els) { d.line([[lo, ey - 18], [hi, ey - 18]], C.GRID, { dash: true, arrow: false, width: 1 }); d.label(lo + 8, ey - 3, "[" + es[1] + "]", C.INK, 11, "start", false, true); }
+  }
+  for (const [st, yy] of lay) {
+    if (st[0] === "m") { const [, a, bb, t, c, dash] = st, x1 = px[a], x2 = px[bb], dd = x2 > x1 ? 1 : -1;
+      d.line([[x1, yy], [x2 - dd * 2, yy]], c, { dash, width: dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.4) }); d.label((x1 + x2) / 2, yy - 6, t, c, 12); }
+    else if (st[0] === "s") { const [, a, t, c] = st, x = px[a]; d.line([[x, yy], [x + 40, yy], [x + 40, yy + 20], [x + 3, yy + 20]], c, { width: 1.4 }); d.label(x + 50, yy + 15, t, c, 12, "start", true); }
+    else if (st[0] === "note") { const [, a, bb, t] = st, lo = Math.min(px[a], px[bb]) - 60; let hi = Math.max(px[a], px[bb]) + 60; hi = Math.max(hi, lo + tw(t, 12) + 30);
+      d.bar(Math.max(8, lo), yy - 14, Math.min(W - 8, hi) - Math.max(8, lo), 24, t); }
+  }
+  parts.forEach(([nm, sub, kind], i) => {
+    const bw = bws[i], k = kind === "actor" ? "ext" : kind, tag = kind === "actor" && !rich && tw(nm, 14) + 2 * (tw("ACTOR", 9) + 18) <= bw ? "ACTOR" : "";
+    d.node("p" + i + "t", px[i] - bw / 2, top, bw, 56, nm, sub, tag, k, 14); d.node("p" + i + "b", px[i] - bw / 2, bot + 6, bw, 48, nm, "", tag, k, 13);
+  });
+  return d;
+}
+
+export function twoLines(t, tw) {
+  if (tw(t, 12) < 170) return [t];
+  const w = t.split(" "); let best = null;
+  for (let i = 1; i < w.length; i++) { const a = w.slice(0, i).join(" "), b = w.slice(i).join(" "), s = Math.max(tw(a, 12), tw(b, 12)); if (!best || s < best[0]) best = [s, [a, b]]; }
+  return best ? best[1] : [t];
+}
+function nodeSize(p, tw) {
+  if (p.kind === "usecase" || p.kind === "start") return [tw(p.name, 12) + 44, 40];
+  if (p.kind === "diamond") { const ls = twoLines(p.name, tw); return [Math.max(...ls.map(x => tw(x, 12))) * 1.5 + 50, 46 + 18 * ls.length]; }
+  const tag = p.kind === "database" ? 2 * (tw("DB", 9) + 18) : 36;  // room for the DB tag on both sides so the centered title clears it
+  return [Math.max(110, Math.max(tw(p.name, 13) + tag, tw(p.sub, 10) + 36)), p.sub ? 52 : 44];
+}
+function bez(pts, steps = 10) {
+  const out = [pts[0]];
+  for (let i = 0; i + 3 < pts.length; i += 3) { const [p0, p1, p2, p3] = pts.slice(i, i + 4);
+    for (let k = 1; k <= steps; k++) { const t = k / steps, a = (1 - t) ** 3, b = 3 * (1 - t) ** 2 * t, c = 3 * (1 - t) * t * t, e = t ** 3;
+      out.push([a * p0[0] + b * p1[0] + c * p2[0] + e * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + e * p3[1]]); } }
+  return out;
+}
+const q = s => '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+// 크기만 있는 빈 표: Graphviz 가 이만큼 자리를 비워 두고, 글은 우리가 그린다
+const box = (w, h) => "<<TABLE BORDER=\"0\" CELLBORDER=\"0\" CELLSPACING=\"0\" CELLPADDING=\"0\" FIXEDSIZE=\"TRUE\" WIDTH=\"" + Math.ceil(w) + "\" HEIGHT=\"" + Math.ceil(h) + "\"><TR><TD></TD></TR></TABLE>>";
+const hit = (p, r, m = 2) => p[0] > r.x + m && p[0] < r.x + r.w - m && p[1] > r.y + m && p[1] < r.y + r.h - m;
+export function pathMid(pts) {
+  // 선 길이의 가운데 점
+  const L = []; let tot = 0; for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); L.push(l); tot += l; }
+  let h = tot / 2; for (let i = 0; i < L.length; i++) { if (h <= L[i] && L[i] > 0) { const t = h / L[i]; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t]; } h -= L[i]; }
+  return pts[0];
+}
+function crosses(pts, rects) {
+  // 선을 3px 간격으로 잘라 다른 상자 안을 지나는지 본다
+  for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3));
+    for (let k = 0; k <= n; k++) { const p = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]; if (rects.some(r => hit(p, r))) return true; } }
+  return false;
+}
+function sideOf(p, r) {
+  const d = [Math.abs(p[1] - r.y), Math.abs(p[0] - r.x), Math.abs(p[1] - r.y - r.h), Math.abs(p[0] - r.x - r.w)];
+  return d.indexOf(Math.min(...d));
+}
+function simplify(pts) {
+  const o = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) { const a = o[o.length - 1], b = pts[i], c = pts[i + 1];
+    if (Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) > 1 && Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.5) o.push(b); }
+  o.push(pts[pts.length - 1]); return o;
+}
+function connector(A, B, route, splines, others) {
+  // Glued connector that follows the Graphviz route: ortho -> straight / elbow / Z with the same bend; spline -> straight between facing sites.
+  const tryC = (sa, sb, type, adj) => {
+    const S = site(A, sa), E = site(B, sb), orient = sa % 2 === 0 ? "v" : "h";
+    if (type !== "straight" && Math.abs(orient === "v" ? S[0] - E[0] : S[1] - E[1]) < 1.5 && (sb % 2) === (sa % 2)) type = "straight";
+    const pts = connPoints(S, E, orient, type, 12, adj);
+    return crosses(pts, others) ? null : { sa, sb, S, E, orient, type, adj, pts };
+  };
+  if (splines === "ortho") {
+    const r = simplify(route), sa = sideOf(r[0], A), sb = sideOf(r[r.length - 1], B);
+    let c = null;
+    if ((sa % 2) !== (sb % 2)) c = tryC(sa, sb, "elbow");
+    else if (r.length >= 4) { const S = site(A, sa), E = site(B, sb), k = sa % 2 === 0 ? 1 : 0, bend = r[1][k];
+      c = tryC(sa, sb, "bent", Math.abs(E[k] - S[k]) > 1 ? (bend - S[k]) / (E[k] - S[k]) : 0.5); }
+    else c = tryC(sa, sb, "bent", 0.5);
+    if (c) return c;
+    const bc0 = [B.x + B.w / 2, B.y + B.h / 2], ac0 = [A.x + A.w / 2, A.y + A.h / 2], dn = bc0[1] > ac0[1], rt = bc0[0] > ac0[0];
+    const V = [dn ? 2 : 0, dn ? 0 : 2], Hh = [rt ? 3 : 1, rt ? 1 : 3];
+    for (const [s1, s2, t] of [[V[0], Hh[1], "elbow"], [Hh[0], V[1], "elbow"], [V[0], V[1], "bent"], [Hh[0], Hh[1], "bent"]]) {
+      if (t === "bent" && (s1 % 2 === 0 ? Math.max(B.y - (A.y + A.h), A.y - (B.y + B.h)) : Math.max(B.x - (A.x + A.w), A.x - (B.x + B.w))) < 8) continue;
+      if (t === "elbow") { const S = site(A, s1), E = site(B, s2); if (s1 % 2 === 0 ? (dn ? E[1] < A.y + A.h + 8 : E[1] > A.y - 8) : (rt ? E[0] < A.x + A.w + 8 : E[0] > A.x - 8)) continue;
+        if (s1 % 2 === 0 ? (rt ? S[0] > B.x - 8 : S[0] < B.x + B.w + 8) : (dn ? S[1] > B.y - 8 : S[1] < B.y + B.h + 8)) continue; }
+      if ((c = tryC(s1, s2, t, 0.5))) return c;
+    }
+  }
+  const ac = [A.x + A.w / 2, A.y + A.h / 2], bc = [B.x + B.w / 2, B.y + B.h / 2], dx = bc[0] - ac[0], dy = bc[1] - ac[1];
+  const vGap = Math.max(B.y - (A.y + A.h), A.y - (B.y + B.h)), hGap = Math.max(B.x - (A.x + A.w), A.x - (B.x + B.w));
+  const pairs = [];
+  if (vGap > 8) pairs.push(dy > 0 ? [2, 0] : [0, 2]);
+  if (hGap > 8) pairs.push(dx > 0 ? [3, 1] : [1, 3]);
+  if (vGap / A.h < hGap / A.w) pairs.reverse();
+  for (const [sa, sb] of pairs) { const c = tryC(sa, sb, "straight"); if (c) return c; }
+  return null;
+}
+export async function graphDiagram(P, splines, tw, rich, opt = {}) {
+  if (!GV) GV = await Graphviz.load();
+  for (const e of P.edges) for (const x of [e.a, e.b]) if (!P.parts[x]) { P.parts[x] = { kind: "rectangle", name: x, sub: "", accent: false }; P.order.push(x); }
+  const parts = Object.values(P.parts), hasD = parts.some(p => p.kind === "diamond");
+  const L = ["digraph G {", "rankdir=" + (P.lr ? "LR" : "TB") + ";", "splines=" + splines + "; nodesep=" + (hasD ? "0.9" : "0.35") + "; ranksep=" + (P.edges.some(e => e.t) ? "1.3" : "0.9") + "; compound=true;",
+    'node [shape=box fixedsize=true label=""]; edge [arrowsize=0.6];'];
+  const nd = a => { const [w, h] = nodeSize(P.parts[a], tw); return q(a) + " [width=" + (w / 72).toFixed(3) + " height=" + (h / 72).toFixed(3) + "];"; };
+  const inc = new Set();
+  P.clusters.forEach((c, ci) => { L.push('subgraph "cluster_' + ci + '" { margin=18; label=' + (c.label ? box(tw(c.label, 11) + 14, 16) : '""') + ";"); for (const a of c.nodes) { L.push(nd(a)); inc.add(a); } L.push("}"); });
+  for (const a of P.order) if (!inc.has(a)) L.push(nd(a));
+  const lab = t => t.replace(/<</g, "«").replace(/>>/g, "»");
+  P.edges.forEach((e, i) => { const t = e.t ? " " + (splines === "ortho" ? "xlabel" : "label") + "=" + box(tw(lab(e.t), 10) + 8, 14) : ""; L.push(q(e.a) + " -> " + q(e.b) + ' [id="e' + i + '"' + t + "];"); });
+  if (hasD) {
+    // 판정 그림: 「아니오」 등 갈래 상자는 판정과 같은 줄(옆)에, 나머지 흐름은 한 줄로 곧게
+    const side = new Set();
+    for (const e of P.edges) if (P.parts[e.a].kind === "diamond" && e.t && e.t !== opt.yes) { L.push("{rank=same; " + q(e.a) + "; " + q(e.b) + ";}"); side.add(e.b); }
+    for (const a of P.order) if (!side.has(a)) L.push(q(a) + " [group=main];");
+  }
+  L.push("}");
+  const g = JSON.parse(GV.layout(L.join("\n"), "json", "dot"));
+  const bb = g.bb.split(",").map(Number), M = 24, X = x => x + M, Y = y => bb[3] - y + M;
+  const d = new D(bb[2] + 2 * M, bb[3] + 2 * M, rich); d.dot = L.join("\n"); d.routes = 0;
+  const zlab = [], elab = [], rect = {};
+  for (const o of g.objects || []) {
+    if (o.name.startsWith("cluster_") && o.bb) { const [x0, y0, x1, y1] = o.bb.split(",").map(Number), ci = +o.name.slice(8);
+      d.zone(X(x0), Y(y1), x1 - x0, y1 - y0, "", rich ? zlab.length : null); zlab.push([X(x0) + (x1 - x0) / 2, Y(y1) + 4, P.clusters[ci].label]); }
+    else if (o.pos) { const [cx, cy] = o.pos.split(",").map(Number), [w, h] = nodeSize(P.parts[o.name], tw); rect[o.name] = { x: X(cx) - w / 2, y: Y(cy) - h / 2, w, h }; }
+  }
+  for (const e of g.edges || []) {
+    const i = +e.id.slice(1), E = P.edges[i]; let endp = null; const pts = [];
+    for (const tk of e.pos.split(/\s+/)) { if (tk.startsWith("e,")) endp = tk.slice(2).split(",").map(Number); else if (!tk.startsWith("s,")) pts.push(tk.split(",").map(Number)); }
+    let poly = bez(pts); if (endp) poly.push(endp); poly = poly.map(([x, y]) => [X(x), Y(y)]);
+    const st = E.t.toLowerCase(); let c, dash;
+    if (st.includes("include") || st.includes("extend")) { c = C.ACC; dash = true; }
+    else { const pa = P.parts[E.a]; const human = pa.kind === "actor" && (rich ? isHuman(pa) : E.a === P.order[0]); c = colorOf(E.col, human ? C.LINK : C.MUTED); dash = E.dashGraph; }
+    const width = dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.3);
+    const others = Object.entries(rect).filter(([k]) => k !== E.a && k !== E.b).map(([, r]) => r);
+    const cn = opt.lines === "route" || E.a === E.b ? null : connector(rect[E.a], rect[E.b], poly, splines, others);
+    let path;
+    if (cn) { d.line(cn.pts, c, { dash, width, conn: { a: E.a, b: E.b, sa: cn.sa, sb: cn.sb, S: cn.S, E: cn.E, orient: cn.orient, type: cn.type, adj: cn.adj } }); path = cn.pts; }
+    else { d.line(poly, c, { dash, width }); d.routes++; path = poly; }
+    if (E.t) { const [mx, my] = pathMid(path); elab.push([mx, my + 4, lab(E.t), c]); }
+  }
+  for (const a of Object.keys(rect)) {
+    const p = P.parts[a], { x, y, w, h } = rect[a];
+    if (p.kind === "usecase" || p.kind === "start") d.oval(a, x, y, w, h, [p.name], 12, p.accent ? "accent" : "");
+    else if (p.kind === "diamond") d.diamond(a, x + w / 2, y + h / 2, w, h, twoLines(p.name, tw), 12);
+    else { const cc = p.col ? colorOf(p.col, null) : null;
+      const k = p.kind === "actor" ? roleKind(p, rich) : (p.col && cc === C.MUTED) ? "ext" : (p.accent || cc === C.ACC) ? "accent" : (p.kind !== "action" ? roleKind(p, rich) : "");
+      d.node(a, x, y, w, h, p.name, p.sub, p.kind === "database" ? "DB" : "", k, 13); }
+  }
+  for (const [zx, zy, zl] of zlab) if (zl) d.label(zx, zy, zl, C.SOFT, 11);
+  for (const [lx, ly, lt, lc] of elab) d.label(lx, ly, lt, lc, 10);
+  return d;
+}

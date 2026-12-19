@@ -1,0 +1,39 @@
+{
+  "name": "combo-diagram",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "PlantUML-style text to SVG / PNG / editable PowerPoint diagrams (CLI + MCP server)",
+  "license": "MIT",
+  "bin": {
+    "combo-diagram": "bin/cli.js",
+    "combo-diagram-mcp": "bin/mcp.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@hpcc-js/wasm-graphviz": "1.32.1",
+    "@resvg/resvg-wasm": "2.6.2",
+    "fflate": "0.8.4"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/majoongcheon/combo-diagram.git"
+  },
+  "keywords": [
+    "mcp",
+    "diagram",
+    "plantuml",
+    "powerpoint",
+    "pptx",
+    "uml",
+    "graphviz"
+  ]
+}
