@@ -18,7 +18,8 @@ const TOOLS = [
       font: { type: "string", description: "Font name (default: the system UI font of this PC)" },
       font_file: { type: "string", description: "Path of a font file that is not installed" },
       color: { type: "string", enum: ["rich", "plain"], description: "rich (default) colors boxes by role" },
-      splines: { type: "string", enum: ["auto", "ortho", "spline", "polyline"], description: "Line style for graph diagrams (default auto: right-angle for use case / decision, curves for architecture)" } } } },
+      splines: { type: "string", enum: ["auto", "ortho", "spline", "polyline"], description: "Line style for graph diagrams (default auto: right-angle for use case / decision, curves for architecture)" },
+      layout: { type: "string", enum: ["builtin", "plantuml"], description: "Who places the boxes. plantuml: PlantUML installed on this PC lays out every non-sequence diagram (any PlantUML syntax), then it is redrawn as editable shapes; falls back to builtin if PlantUML is missing or fails. Default: env COMBO_LAYOUT, else builtin." } } } },
   { name: "diagram_guide", description: "Short syntax guide and drawing rules for render_diagram.", inputSchema: { type: "object", properties: {} } },
 ];
 const send = m => process.stdout.write(JSON.stringify(m) + "\n");
@@ -32,7 +33,7 @@ async function call(name, a = {}) {
   if (!a.out_dir) return text("out_dir is required.", true);
   const pptx = a.pptx === "" ? null : path.resolve(a.out_dir, a.pptx || "diagrams.pptx");
   for (const i of inputs) { fs.mkdirSync(a.out_dir, { recursive: true }); if (!i.svg) fs.writeFileSync(path.join(a.out_dir, i.name + ".puml"), i.source); else if (!i.path) fs.writeFileSync(path.join(a.out_dir, i.name + ".plantuml.svg"), i.source); }
-  const r = await render(inputs, { outDir: a.out_dir, pptx, header: a.header, size: a.size || "fit", minPt: a.min_pt || 1.0, font: a.font, fontFile: a.font_file, color: a.color || "rich", splines: a.splines || "auto" });
+  const r = await render(inputs, { outDir: a.out_dir, pptx, header: a.header, size: a.size || "fit", minPt: a.min_pt || 1.0, font: a.font, fontFile: a.font_file, color: a.color || "rich", splines: a.splines || "auto", layout: a.layout });
   return text(r.report);
 }
 const rl = readline.createInterface({ input: process.stdin });
