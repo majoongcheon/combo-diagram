@@ -24,11 +24,25 @@ export function specLockColors(text) {
   return out;
 }
 
+export function specLockTypography(text) {
+  // 「## typography」 절: font_family 의 첫 글꼴, diagram_xs ~ diagram_xxl(pt) 중 가장 작은 · 큰 값
+  const out = {}; let on = false; const sizes = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (/^##\s/.test(line)) { on = /^##\s+typography\b/i.test(line); continue; }
+    if (!on) continue;
+    const m = /^\s*[-*]\s*([\w-]+)\s*:\s*(.+?)\s*$/.exec(line); if (!m) continue;
+    if (m[1] === "font_family") out.font = m[2].split(",")[0].trim().replace(/^["']|["']$/g, "");
+    if (/^diagram_/.test(m[1]) && !isNaN(+m[2])) sizes.push(+m[2]);
+  }
+  if (sizes.length) { out.minPt = Math.min(...sizes); out.maxPt = Math.max(...sizes); }
+  return out;
+}
+
 export function loadPalette(file) {
-  // → { roles: {역할: #색}, note: 보고 한 줄 }. 읽지 못하면 roles 는 비고 note 에 까닭(그림은 기본 색으로 계속 그린다)
+  // → { roles: {역할: #색}, note: 보고 한 줄, typo: {font, minPt, maxPt}(spec_lock.md 의 typography, 덱에 넣을 때 씀) }. 읽지 못하면 roles 는 비고 note 에 까닭(그림은 기본 색으로 계속 그린다)
   const name = path.basename(file); let text;
   try { text = fs.readFileSync(file, "utf8"); } catch (e) { return { roles: {}, note: "palette: cannot read " + file + " (" + e.code + "): default colors are used" }; }
-  const roles = {}, bad = [];
+  const roles = {}, bad = []; let typo = {};
   if (/\.json$/i.test(file)) {
     let j; try { j = JSON.parse(text); } catch (e) { return { roles: {}, note: "palette: " + name + " is not valid JSON (" + e.message + "): default colors are used" }; }
     for (const [k, v] of Object.entries(j || {})) {
@@ -36,11 +50,11 @@ export function loadPalette(file) {
       if (!(key in ROLE_DEFAULTS)) bad.push(k + " (unknown role)"); else if (!HEX.test(String(v))) bad.push(k + " (not #RRGGBB)"); else roles[key] = v;
     }
   } else {
-    const cols = specLockColors(text);
+    const cols = specLockColors(text); typo = specLockTypography(text);
     if (!Object.keys(cols).length) return { roles: {}, note: "palette: no '## colors' lines like '- primary: #00143A' in " + name + ": default colors are used" };
     for (const [role, names] of Object.entries(SPEC_LOCK_MAP)) { const n = names.find(x => cols[x]); if (n) roles[role] = cols[n]; }
   }
   const kept = Object.keys(ROLE_DEFAULTS).filter(k => !(k in roles));
   const note = "palette: " + name + " (" + Object.keys(roles).length + " of " + Object.keys(ROLE_DEFAULTS).length + " roles" + (kept.length ? "; default kept: " + kept.join(", ") : "") + ")" + (bad.length ? "; ignored: " + bad.join(", ") : "");
-  return { roles, note };
+  return { roles, note, typo };
 }

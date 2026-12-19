@@ -53,6 +53,34 @@ check(/palette: bad\.json is not valid JSON/.test(p.report) && svgOf("uc").inclu
 p = await render(uc, { outDir: path.join(out, "p"), pptx: null, png: false, layout: "builtin", palette: path.join(out, "none.md") });
 check(/palette: cannot read/.test(p.report), "missing palette file reported");
 
+// 4b) 덱에 넣기: 새로 만든 시험 덱(structured 쪽 · flat 쪽)에 넣고 구조를 검사한다 (2026-12-19)
+{
+  const { makeTestDeck, checkDeck } = await import("./deck.mjs");
+  const { unzipSync, strFromU8, zipSync, strToU8 } = await import("fflate");
+  const dIn = path.join(out, "deck.pptx"), dOut = path.join(out, "deck-out.pptx"); fs.writeFileSync(dIn, makeTestDeck("Arial"));
+  const two = [{ name: "uc", source: inputs.find(i => i.name === "usecase_overview").source, slide: 1, slot: "diagram" }, { name: "flow", source: inputs.find(i => i.name === "gate").source, slide: 2, slot: "flow" }];
+  const dr = await render(two, { outDir: path.join(out, "d"), png: false, layout: "builtin", deck: dIn, pptx: dOut, palette: lock });
+  check(/^deck: 2 of 2 diagram\(s\) placed/m.test(dr.report), "deck: 2 diagrams placed");
+  check(/^font: Arial/m.test(dr.report), "deck: theme font used for measuring: " + (dr.report.match(/^font: .*$/m) || [""])[0].slice(0, 40));
+  const ck = checkDeck(fs.readFileSync(dIn), fs.readFileSync(dOut));
+  check(!ck.problems.length && ck.changed.join() === "ppt/slides/slide1.xml,ppt/slides/slide2.xml", "deck: only slides 1-2 changed, masters / layouts / theme byte-identical, connectors glued " + JSON.stringify(ck.problems));
+  const Z = unzipSync(fs.readFileSync(dOut)), s1 = strFromU8(Z["ppt/slides/slide1.xml"]), s2 = strFromU8(Z["ppt/slides/slide2.xml"]);
+  const gbox = (t, n) => { const i = t.indexOf('name="combo: ' + n + '"'), m = /<a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(t.slice(i)); return m ? m.slice(1).map(Number) : null; };
+  const inside = (g, b) => g && g[0] >= b[0] - 2 && g[1] >= b[1] - 2 && g[0] + g[2] <= b[0] + b[2] + 2 && g[1] + g[3] <= b[1] + b[3] + 2;
+  check(inside(gbox(s1, "uc"), [914400, 1371600, 10363200, 4800600]) && s1.includes("diagram-slot Placeholder Carrier") === false, "structured slide: fitted to the layout placeholder size, carrier replaced");
+  check(inside(gbox(s2, "flow"), [6096000, 1371600, 5486400, 4572000]) && !s2.includes('name="diagram:flow"') && s2.includes("Flat slide"), "flat slide: fitted to the diagram:flow shape, other shapes kept");
+  check(s1.includes('typeface="Arial"') && !/typeface="\+mn-/.test(s1.slice(s1.indexOf("combo: uc"))) && s1.toUpperCase().includes("102030"), "deck: inserted text names the measured font and uses palette colors");
+  // 검사기가 잘못을 잡는지: 연결선 id 하나를 없는 번호로 바꾼다
+  const Zb = { ...Z }; Zb["ppt/slides/slide1.xml"] = strToU8(s1.replace(/<a:stCxn id="\d+"/, '<a:stCxn id="99999"'));
+  check(checkDeck(fs.readFileSync(dIn), zipSync(Zb)).problems.some(p => /missing shapes 99999/.test(p)), "deck checker catches a broken connector");
+  const e1 = await render([{ ...two[0], slot: "nowhere" }], { outDir: path.join(out, "d"), png: false, layout: "builtin", deck: dIn, pptx: dOut });
+  check(/no shape named 'nowhere'.*Shapes: .*diagram-slot Placeholder/.test(e1.report), "deck: unknown slot lists the shapes");
+  const e2 = await render([two[0]], { outDir: path.join(out, "d"), png: false, layout: "builtin", deck: dIn, pptx: dIn });
+  check(/same file as the input deck/.test(e2.report), "deck: refuses to overwrite the input deck");
+  const e3 = await render([{ name: "x", source: two[0].source }], { outDir: path.join(out, "d"), png: false, layout: "builtin", deck: dIn, pptx: dOut });
+  check(/not placed - give slide and slot/.test(e3.report), "deck: diagram without slide/slot is reported");
+}
+
 // 4) 한글 글꼴: EXPECT_HANGUL_FONT=1 이면 한글 그림에 글자 빠짐이 없어야 한다(한글 글꼴이 설치된 환경)
 if (process.env.EXPECT_HANGUL_FONT === "1") check(!/glyphs missing/.test(r.report), "Hangul font chosen: " + lines[1]);
 
@@ -64,9 +92,13 @@ mcp.stdout.on("data", d => { buf += d; let i; while ((i = buf.indexOf("\n")) >= 
 const send = m => mcp.stdin.write(JSON.stringify(m) + "\n");
 send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
 send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "render_diagram", arguments: { diagrams: [{ name: "m", puml: inputs[0].source }], out_dir: path.join(out, "mcp"), pptx: "" } } });
+const dIn2 = path.join(out, "deck.pptx");
+send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "render_diagram", arguments: { diagrams: [{ name: "m3", puml: inputs[0].source, slide: 2, slot: "flow" }], out_dir: path.join(out, "mcp3"), deck: dIn2 } } });
+for (let t = 0; t < 600 && !got[3]; t++) await new Promise(s => setTimeout(s, 100));
 for (let t = 0; t < 600 && !got[2]; t++) await new Promise(s => setTimeout(s, 100));
 mcp.kill();
 check(got[1]?.result?.serverInfo?.version === VERSION, "MCP serverInfo.version " + got[1]?.result?.serverInfo?.version);
+check(/deck: 1 of 1 diagram/.test(got[3]?.result?.content?.[0]?.text || "") && fs.existsSync(path.join(out, "mcp3", "deck-combo.pptx")), "MCP deck + slide/slot writes <deck>-combo.pptx");
 const mt = got[2]?.result?.content?.[0]?.text || "";
 check(mt.startsWith("combo-diagram " + VERSION + " · layout: " + layout), "MCP report first line: " + mt.split("\n")[0]);
 
