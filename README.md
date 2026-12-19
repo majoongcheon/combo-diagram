@@ -169,6 +169,31 @@ To match the slides around the diagrams, give a color table instead of the built
 
 JSON example · JSON 예: `{ "ink": "#00143A", "link": "#1457A8", "accent": "#C2410C", "user_fill": "#EEF3FA" }` — roles not given keep the built-in color · 주지 않은 역할은 내장 색.
 
+## Put diagrams into your deck · 덱에 그림 넣기 — v0.6.0
+
+Give an existing pptx and say which slide and which shape each diagram goes to. The diagram is laid out for that shape's size (not shrunk afterwards) and put there as one group of editable shapes; connectors stay glued to the boxes. A new pptx is written; the input deck is not changed, and its masters, layouts, theme and other slides stay byte-identical.
+이미 있는 pptx 를 주고 그림마다 쪽과 자리(도형)를 정하면, 그 자리 크기에 맞춰 배치해 편집 가능한 도형 묶음으로 넣습니다(나중에 줄이지 않음). 연결선은 상자에 붙은 채로 남습니다. 새 pptx 로 쓰고 원본 덱은 바꾸지 않으며, 마스터 · 레이아웃 · 테마 · 다른 쪽은 바이트 그대로입니다.
+
+| Setting · 설정 | Where · 어디에 |
+|---|---|
+| `--deck in.pptx --place NAME=SLIDE:SLOT --pptx out.pptx` | CLI (`--place` once per file · 파일마다 한 번) |
+| `deck: "/abs/in.pptx"`, `diagrams: [{name, puml, slide, slot}]` (or `files` + `places: [{name, slide, slot}]`) | MCP `render_diagram` (output: `pptx`, default `<deck>-combo.pptx` in `out_dir`) |
+
+The slot is found on the slide, in this order · 자리 찾는 순서:
+1. a shape whose name is exactly SLOT · 이름이 SLOT 인 도형
+2. a shape named `diagram:SLOT` (put a rectangle there in PowerPoint and rename it in the Selection Pane) · 이름이 `diagram:SLOT` 인 도형(PowerPoint 에서 사각형을 두고 선택 창에서 이름을 바꿈)
+3. a slide-master structured slot: `SLOT-slot …` (e.g. `primary-exhibit` → `primary-exhibit-slot Proxy Content`) · slide-master structured 자리
+4. a number: the placeholder idx · 숫자면 자리표시자 idx
+
+A placeholder with no size on the slide takes the size from its layout, then from the slide master. The slot shape is replaced (a hidden one is kept). If nothing matches, the report lists the shape names on that slide.
+쪽에 크기가 없는 자리표시자는 레이아웃, 그다음 슬라이드 마스터의 크기를 씁니다. 자리 도형은 그림으로 바뀌고(숨긴 도형은 남김), 찾지 못하면 그 쪽의 도형 이름을 보고에 적습니다.
+
+- Font · 글꼴: `font` option → `font_family` in the palette's `spec_lock.md` → the deck's theme body font → this PC's default. The text names that font so widths match what was measured.
+  `font` 옵션 → 색표 spec_lock.md 의 `font_family` → 덱 테마 본문 글꼴 → 이 PC 기본. 잰 글꼴 이름을 글자에 적어 너비가 맞습니다.
+- Text size · 글자 크기: if `spec_lock.md` has `## typography` lines `diagram_xs` … `diagram_xxl` (pt), the largest is the upper limit and the smallest is the lower limit for the warning (otherwise 7 pt); sub text, card rows and tags count too. In deck mode the 16:9 slide checks (low fill, small text on the stand-alone slide) are skipped. If the deck cannot be opened or the output is the input deck (also in another letter case on Windows · macOS), nothing is written and the report ends with the fix line, not "All checks passed". The report gives the size per diagram, e.g. `deck: [flow] slide 2 'diagram:flow' (replaced), 5.12 x 4.80 in, text 8.1-10.4 pt - OK`.
+  spec_lock.md 의 `diagram_xs` ~ `diagram_xxl` 중 큰 값은 상한, 작은 값은 경고 기준(없으면 7 pt). 보고에 그림마다 크기와 글자 pt 가 나옵니다.
+- Colors: give `palette` (above) so the diagram uses the deck colors. · 색은 위 `palette` 로 덱과 맞춥니다.
+
 ## PlantUML layout · SVG input · PlantUML 배치 · SVG 입력 (class · state · ERD · mindmap · activity)
 
 combo-diagram lays out only sequence, use case / architecture and simple decision diagrams. For other diagram types, let **PlantUML** do the layout, export an SVG, and give that SVG to combo-diagram: the PlantUML positions are kept and redrawn in the combo style as editable PowerPoint shapes with glued connectors.
@@ -218,7 +243,7 @@ PlantUML 이 관계(연결 · 묶음 · 반복)를 더 잘 배치하므로, 설�
   순서 그림은 내장 배치를 씁니다(모양이 같고 글자 간격을 맞춰 둠). 나머지는 모두 PlantUML 로 보내 PlantUML 문법을 다 쓸 수 있습니다.
 - PlantUML is found by `PLANTUML_JAR` → `PLANTUML_HOME/plantuml.jar` → `%LOCALAPPDATA%/Programs/PlantUML/plantuml.jar` → `/usr/share/plantuml/plantuml.jar`, `/usr/share/java/plantuml.jar` (Linux packages) → `/opt/homebrew` or `/usr/local` `opt/plantuml/libexec/plantuml.jar` (macOS Homebrew); Java by `JAVA` → `jre/` next to the jar → `JAVA_HOME` → `java` on PATH; then a `plantuml` command on PATH (old versions that exit non-zero on `-version`, such as Debian's 1.2020, are accepted). Graphviz: `GRAPHVIZ_DOT` (Windows default path is tried).
   PlantUML · Java · Graphviz 를 위 순서로 찾습니다.
-- If PlantUML is missing or reports an error, the built-in layout is used and the report says why (with the PlantUML error line). The first report line shows the version and which layout ran (`combo-diagram 0.5.0 · layout: plantuml`).
+- If PlantUML is missing or reports an error, the built-in layout is used and the report says why (with the PlantUML error line). The first report line shows the version and which layout ran (`combo-diagram 0.6.0 · layout: plantuml`).
   PlantUML 이 없거나 오류를 내면 내장 배치로 그리고 보고에 까닭(오류 줄 번호)을 적습니다. 보고 첫 줄에 판 번호와 어떤 배치를 썼는지 나옵니다.
 - The PlantUML SVG is kept as `<name>.plantuml.svg` next to the output. `title` becomes the slide title, not part of the picture. Colors given in the .puml (`#FBEAE5`, `<<#EEEEEE>>`) map to combo's accent / gray styles.
   PlantUML SVG 는 `<이름>.plantuml.svg` 로 남깁니다. `title` 은 그림이 아니라 슬라이드 제목이 됩니다. .puml 에 준 색은 combo 의 강조 · 회색 스타일로 옮깁니다.
@@ -265,6 +290,8 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 - PlantUML SVG input (PlantUML 1.2026.10): class, state, ERD, activity with swimlanes / while / fork, mindmap — boxes and glued lines counted against the .puml, pptx rendered with IeumOffice; existing .puml outputs byte-identical to v0.2.0.
 - v0.5.0 `npm test` (test/smoke.mjs — report first line, files, pptx, PlantUML syntax error, palette spec_lock.md / JSON / broken file / reset between calls, Korean font, MCP):
   Windows 11 Node 26 (PlantUML 1.2026.10) · Docker `node:20-bookworm-slim` (no PlantUML, no fonts: builtin and missing) · `node:22-bookworm-slim` + Debian `plantuml` 1.2020 + `fonts-noto-cjk` (PlantUML layout, Noto Sans CJK KR chosen) · `node:18` stops with the Node 20 message. Default output on Windows byte-identical to v0.4.1 (6 examples, builtin and plantuml). macOS · Linux · Windows × Node 20 · 22 also run in GitHub Actions (`.github/workflows/test.yml`).
+- v0.6.0 deck insert (`npm test` builds a new 2-slide test deck — a structured slide with a layout placeholder and a flat slide with a `diagram:flow` shape): only the two slide xml files change, masters / layouts / theme byte-identical, every connector points at a shape on its slide, no duplicate ids, the group stays inside the slot, the input deck is not overwritten; the checker also catches a broken connector. Also put into a slide-master structured export (slot `primary-exhibit`) and rendered with IeumOffice. Windows 11 Node 26 and Docker `node:20-bookworm-slim`. Default output (no `deck`) identical to v0.5.0 inside the pptx (zip time stamps differ, as before).
+  v0.6.0 덱에 넣기: 새로 만든 시험 덱(structured 쪽 · flat 쪽)에 넣어 바뀐 파일은 두 쪽 xml 뿐, 마스터 · 레이아웃 · 테마 바이트 동일, 연결선이 같은 쪽 도형을 가리킴, id 겹침 없음, 자리 안에 들어감, 원본 덱을 덮어쓰지 않음.
 - Not yet tested: opening in PowerPoint itself, Claude Desktop. · 아직 시험하지 않음: PowerPoint 에서 직접 열기 · Claude Desktop.
 
 ## Credits · 출처

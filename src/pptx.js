@@ -8,11 +8,12 @@ const hex = c => c.replace("#", "").toUpperCase();
 const HANGUL = /[\u{3131}-\u{D7A3}]/u;
 const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
 
-class Slide {
-  constructor() { this.id = 1; this.sp = []; this.map = {}; }
+// face: 글꼴 이름을 직접 적을 때(덱에 넣기 — 덱 테마 글꼴이 그림을 잰 글꼴과 다를 수 있어서). 없으면 테마 글꼴(+mn-lt) 참조
+export class Slide {
+  constructor(firstId = 1, face = null) { this.id = firstId; this.sp = []; this.map = {}; this.face = face; }
   nid() { return ++this.id; }
   run(t, o) {
-    return '<a:r><a:rPr lang="' + (HANGUL.test(t) ? "ko-KR" : "en-US") + '" sz="' + Math.max(100, Math.round(o.pt * 100)) + '" b="' + (o.bold ? 1 : 0) + '" dirty="0"><a:solidFill><a:srgbClr val="' + hex(o.color) + '"/></a:solidFill><a:latin typeface="' + (o.major ? "+mj-lt" : "+mn-lt") + '"/><a:ea typeface="' + (o.major ? "+mj-ea" : "+mn-ea") + '"/></a:rPr><a:t>' + x(t) + "</a:t></a:r>";
+    return '<a:r><a:rPr lang="' + (HANGUL.test(t) ? "ko-KR" : "en-US") + '" sz="' + Math.max(100, Math.round(o.pt * 100)) + '" b="' + (o.bold ? 1 : 0) + '" dirty="0"><a:solidFill><a:srgbClr val="' + hex(o.color) + '"/></a:solidFill><a:latin typeface="' + (this.face ? x(this.face) : o.major ? "+mj-lt" : "+mn-lt") + '"/><a:ea typeface="' + (this.face ? x(this.face) : o.major ? "+mj-ea" : "+mn-ea") + '"/></a:rPr><a:t>' + x(t) + "</a:t></a:r>";
   }
   body(paras, o = {}) {
     const al = { middle: "ctr", start: "l", end: "r" }[o.align || "middle"];

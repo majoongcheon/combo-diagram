@@ -8,6 +8,7 @@ import { buildPptx, growPt } from "./pptx.js";
 import { resolveFont, fontsCovering } from "./font.js";
 import { applyPalette } from "./style.js";
 import { loadPalette } from "./palette.js";
+import { openDeck, findSlot, placeDiagram, saveDeck } from "./deck.js";
 const require = createRequire(import.meta.url);
 // Node 18 에서는 Graphviz wasm 이 전역 crypto 를 찾지 못해 멈춘다(Linux 컨테이너 시험, 2026-12-19) — 알아볼 수 있는 오류로 먼저 멈춘다
 if (+process.versions.node.split(".")[0] < 20) throw new Error("combo-diagram needs Node.js 20 or later (this is " + process.version + ")");
@@ -49,6 +50,11 @@ function checks(d, tw, scale) {
 
 // 색표 · 글꼴이 모듈 전역(style.js)에 적용되므로, 한 프로세스(MCP 서버)에서 render 가 겹치지 않게 차례로 돌린다(피클 #8 의견)
 let queue = Promise.resolve();
+// 같은 파일인지: 대소문자를 가리지 않는 파일 시스템(Windows · macOS)과 링크까지 본다(피클 #9 의견)
+function samePath(a, b) {
+  const n = p => { let r = path.resolve(p); try { r = fs.realpathSync.native(r); } catch {} return process.platform === "win32" || process.platform === "darwin" ? r.toLowerCase() : r; };
+  return n(a) === n(b);
+}
 export function render(inputs, opt = {}) {
   const run = queue.then(() => renderOne(inputs, opt));
   queue = run.catch(() => {});
@@ -56,10 +62,19 @@ export function render(inputs, opt = {}) {
 }
 
 async function renderOne(inputs, opt = {}) {
-  // inputs: [{name, source}] ; opt: {outDir, pptx, header, size:'fit'|'grow', minPt, font, fontFile, color:'rich'|'plain', png:true, lines:'connector'|'route', layout:'builtin'|'plantuml' (default: env COMBO_LAYOUT or builtin), palette: spec_lock.md | .json (default: env COMBO_PALETTE)}
+  // inputs: [{name, source}] ; opt: {outDir, pptx, header, size:'fit'|'grow', minPt, font, fontFile, color:'rich'|'plain', png:true, lines:'connector'|'route', layout:'builtin'|'plantuml' (default: env COMBO_LAYOUT or builtin), palette: spec_lock.md | .json (default: env COMBO_PALETTE), deck: 넣을 pptx (inputs 의 slide · slot 자리에 그림을 넣는다)}
   const o = { size: "fit", minPt: 1.0, color: "rich", png: true, ...opt }, rich = o.color !== "plain";
-  // 글꼴: 정하지 않았으면 기본 글꼴, 그림에 한글이 있는데 기본 글꼴에 한글이 없으면 한글 글꼴(Linux · macOS)
-  const F = resolveFont(o.font, o.fontFile, inputs.map(i => i.source || "").join("\n")), tw = (t, size) => [...(t || "")].reduce((a, ch) => a + size * F.cw(ch), 0);
+  // 색표: 옵션 palette → 환경 변수 COMBO_PALETTE. 없으면 기본 색. 호출마다 기본값에서 다시 시작한다
+  const palFile = o.palette || process.env.COMBO_PALETTE || "";
+  const pal = palFile ? loadPalette(palFile) : { roles: {} }, typo = pal.typo || {};
+  applyPalette(pal.roles);
+  // 덱에 넣기: 덱을 먼저 연다(글꼴 후보가 덱 테마에 있다)
+  let deck = null, deckErr = "";
+  if (o.deck) { try { deck = openDeck(fs.readFileSync(o.deck)); } catch (e) { deckErr = "deck: cannot open " + o.deck + " (" + (e.code || e.message) + ")"; } }
+  // 글꼴: 옵션 → 색표(spec_lock.md)의 font_family → 덱 테마 본문 글꼴 → 이 PC 기본 글꼴(한글이 있는데 한글이 없으면 한글 글꼴, Linux · macOS)
+  const allText = inputs.map(i => i.source || "").join("\n"), tf = deck ? (/[가-힣]/.test(allText) && deck.themeFont.ea ? deck.themeFont.ea : deck.themeFont.latin) : "";
+  const fontName = o.font || (!o.fontFile && (typo.font || (tf && !tf.startsWith("+") ? tf : ""))) || undefined;
+  const F = resolveFont(fontName, o.fontFile, allText), tw = (t, size) => [...(t || "")].reduce((a, ch) => a + size * F.cw(ch), 0);
   fs.mkdirSync(o.outDir, { recursive: true });
   const made = [], report = [], files = [];
   let layout = (o.layout || process.env.COMBO_LAYOUT || "builtin").trim().toLowerCase();
@@ -70,11 +85,8 @@ async function renderOne(inputs, opt = {}) {
   if (layout !== "builtin") note = pu ? " (PlantUML: " + pu.where + ")" : " (PlantUML not found: built-in layout is used; set PLANTUML_JAR, see README)";
   // 첫 줄: 판 · 배치(언제나), 둘째 줄: 글꼴
   report.push("combo-diagram " + VERSION + " · layout: " + layout + note, "font: " + F.name + " (" + F.src + ")");
-  // 색표: 옵션 palette → 환경 변수 COMBO_PALETTE. 없으면 기본 색. 호출마다 기본값에서 다시 시작한다
-  const palFile = o.palette || process.env.COMBO_PALETTE || "";
-  const pal = palFile ? loadPalette(palFile) : { roles: {} };
-  applyPalette(pal.roles);
-  if (pal.note) report.push(pal.note);
+  if (pal.note) report.push(pal.note + (typo.font ? "; font_family " + typo.font : "") + (typo.minPt ? "; diagram text " + typo.minPt + "-" + typo.maxPt + " pt" : ""));
+  if (deckErr) report.push(deckErr);
   const fromSvg = (name, title, source, pre = [], auto = false) => {
     // PlantUML 이 그린 SVG: 배치는 그대로, 스타일만 combo 로
     const r = fromPlantumlSvg(source, tw, rich, { lines: o.lines }), d = r.d;
@@ -82,8 +94,9 @@ async function renderOne(inputs, opt = {}) {
     fs.writeFileSync(svgPath, svg); files.push(svgPath);
     const sc = Math.min(885 / d.w, 432 / d.h), fill = (d.w * sc) * (d.h * sc) / (885 * 432);
     const slideSc = o.size === "grow" ? growPt(d, o.minPt) : sc;
-    const warn = pre.concat(checks(d, tw, slideSc), r.warn.map(w => "approximation: " + w));
-    if (fill < FILL_MIN && o.size !== "grow") warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): " + (r.type === "ACTIVITY"
+    // 덱에 넣을 때는 자리 크기로 글자 pt 를 따로 재므로, 16:9 단독 쪽 기준의 글자 크기 · 채움 검사는 하지 않는다(피클 #9 의견)
+    const warn = pre.concat(checks(d, tw, o.deck ? Infinity : slideSc), r.warn.map(w => "approximation: " + w));
+    if (fill < FILL_MIN && o.size !== "grow" && !o.deck) warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): " + (r.type === "ACTIVITY"
       ? "the flow is " + (d.h > d.w ? "tall" : "wide") + ". " + (pre.some(w => w.startsWith("direction:")) ? "S" : "Add 'left to right direction' (" + (auto ? "drawn by the built-in layout" : "with .puml input and the built-in layout") + "), s") + "plit the flow, or use --size grow."
       : "the layout comes from PlantUML; " + (d.h > d.w ? "add" : "remove") + " 'left to right direction' in the .puml and " + (auto ? "render" : "export the SVG") + " again, split the diagram, or use --size grow."));
     report.push("[" + name + "] plantuml-svg " + r.type + ", " + r.boxes + " box(es), " + r.glued + " glued line(s), " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
@@ -121,8 +134,9 @@ async function renderOne(inputs, opt = {}) {
     fs.writeFileSync(svgPath, svg); files.push(svgPath);
     const sc = Math.min(885 / d.w, 432 / d.h), fill = (d.w * sc) * (d.h * sc) / (885 * 432);
     const slideSc = o.size === "grow" ? growPt(d, o.minPt) : sc;
-    const warn = pre.concat(checks(d, tw, slideSc));
-    if (fill < FILL_MIN && o.size !== "grow") warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the diagram is a wide band or tall column, so text gets small. Try 'left to right direction' (or remove it), or split the diagram.");
+    // 덱에 넣을 때는 자리 크기로 글자 pt 를 따로 재므로, 16:9 단독 쪽 기준의 글자 크기 · 채움 검사는 하지 않는다(피클 #9 의견)
+    const warn = pre.concat(checks(d, tw, o.deck ? Infinity : slideSc));
+    if (fill < FILL_MIN && o.size !== "grow" && !o.deck) warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the diagram is a wide band or tall column, so text gets small. Try 'left to right direction' (or remove it), or split the diagram.");
     if (P.unknown.length) warn.push("ignored lines (unsupported syntax): " + P.unknown.slice(0, 5).map(s => JSON.stringify(s)).join(", ") + (P.unknown.length > 5 ? " ..." : ""));
     report.push("[" + name + "] " + (P.seq ? "sequence" : "graph") + " " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
     for (const w of warn) report.push("  - " + w);
@@ -137,7 +151,28 @@ async function renderOne(inputs, opt = {}) {
       const p = path.join(o.outDir, m.name + ".png"); const img = r.render(); fs.writeFileSync(p, img.asPng()); img.free(); r.free(); files.push(p);
     }
   }
-  if (o.pptx) {
+  // 덱을 열지 못했으면 실패로 남긴다(마지막 줄이 All checks passed 가 되지 않게, 피클 #9 의견)
+  if (deckErr) for (const m of made) m.warn.push("not placed: " + deckErr);
+  if (deck) {
+    // 덱에 넣기: 그림마다 쪽 · 자리를 찾아 그 크기에 맞춰 그린다. 원본 덱은 덮어쓰지 않는다
+    const outPath = path.resolve(o.pptx || path.join(o.outDir, path.basename(o.deck).replace(/\.pptx$/i, "") + "-combo.pptx"));
+    if (samePath(outPath, o.deck)) { report.push("deck: output is the same file as the input deck; give another pptx path (the original is not overwritten)"); for (const m of made) m.warn.push("not placed: output is the input deck"); }
+    else {
+      let placed = 0;
+      for (const m of made) {
+        const inp = inputs.find(i => i.name === m.name) || {};
+        if (!inp.slide || inp.slot == null || inp.slot === "") { m.warn.push("not placed: give slide and slot for this diagram"); report.push("deck: [" + m.name + "] not placed - give slide and slot"); continue; }
+        const spot = findSlot(deck, +inp.slide, inp.slot);
+        if (spot.error) { m.warn.push(spot.error); report.push("deck: [" + m.name + "] " + spot.error); continue; }
+        const r = placeDiagram(deck, spot, { name: m.name, d: m.d }, { tw, face: F.name, minPt: typo.minPt, maxPt: typo.maxPt });
+        placed++; m.warn.push(...r.warn);
+        report.push("deck: [" + m.name + "] slide " + inp.slide + " " + spot.how + ", " + r.size[0].toFixed(2) + " x " + r.size[1].toFixed(2) + " in, text " + r.pt[0].toFixed(1) + "-" + r.pt[1].toFixed(1) + " pt" + (r.warn.length ? "" : " - OK"));
+        for (const w of r.warn) report.push("  - " + w);
+      }
+      fs.mkdirSync(path.dirname(outPath), { recursive: true }); fs.writeFileSync(outPath, saveDeck(deck)); files.push(outPath);
+      report.push("deck: " + placed + " of " + made.length + " diagram(s) placed, masters, layouts and other slides unchanged");
+    }
+  } else if (o.pptx && !o.deck) {  // 덱을 요청했는데 열지 못했으면 단독 pptx 를 만들지 않는다
     const r = buildPptx(made.map(m => ({ title: m.title, d: m.d })), { font: F.name, header: o.header || "", size: o.size, minPt: o.minPt, tw });
     fs.mkdirSync(path.dirname(path.resolve(o.pptx)), { recursive: true });
     fs.writeFileSync(o.pptx, r.bytes); files.push(path.resolve(o.pptx));

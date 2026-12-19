@@ -8,7 +8,7 @@ const TOOLS = [
   { name: "render_diagram",
     description: "Draw use case, sequence, architecture or decision-flow diagrams from PlantUML text. Writes SVG + PNG per diagram and one editable PowerPoint file (one slide per diagram, shapes with glued connectors). Returns file paths and a check report (fill ratio, small text, overflow, label overlap). Also accepts an SVG exported by PlantUML (-tsvg) for diagram types this tool cannot lay out (class, state, ERD, mindmap, activity with loops or swimlanes): the PlantUML layout is kept and redrawn as editable shapes. Call diagram_guide first if unsure of the syntax.",
     inputSchema: { type: "object", required: ["out_dir"], properties: {
-      diagrams: { type: "array", description: "Diagrams to draw, in slide order.", items: { type: "object", required: ["name"], properties: { name: { type: "string", description: "File name without extension" }, puml: { type: "string", description: "PlantUML text" }, svg: { type: "string", description: "Instead of puml: SVG text exported by PlantUML (-tsvg)" } } } },
+      diagrams: { type: "array", description: "Diagrams to draw, in slide order.", items: { type: "object", required: ["name"], properties: { name: { type: "string", description: "File name without extension" }, puml: { type: "string", description: "PlantUML text" }, svg: { type: "string", description: "Instead of puml: SVG text exported by PlantUML (-tsvg)" }, slide: { type: "number", description: "With deck: slide number (1 = first) to put this diagram on" }, slot: { type: "string", description: "With deck: where on the slide - a shape name, 'diagram:<name>', a slide-master slot id ('<id>-slot') or a placeholder idx. The diagram is fitted to that shape's size." } } } },
       files: { type: "array", items: { type: "string" }, description: "Paths of .puml files, or .svg files exported by PlantUML (alternative to diagrams)" },
       out_dir: { type: "string", description: "Absolute output folder" },
       pptx: { type: "string", description: "PowerPoint file name or absolute path (default: diagrams.pptx in out_dir; empty string = no pptx)" },
@@ -20,6 +20,8 @@ const TOOLS = [
       color: { type: "string", enum: ["rich", "plain"], description: "rich (default) colors boxes by role" },
       splines: { type: "string", enum: ["auto", "ortho", "spline", "polyline"], description: "Line style for graph diagrams (default auto: right-angle for use case / decision, curves for architecture)" },
       layout: { type: "string", enum: ["builtin", "plantuml"], description: "Who places the boxes. plantuml: PlantUML installed on this PC lays out every non-sequence diagram (any PlantUML syntax), then it is redrawn as editable shapes; falls back to builtin if PlantUML is missing or fails. Default: env COMBO_LAYOUT, else builtin." },
+      deck: { type: "string", description: "Absolute path of an existing .pptx to put the diagrams into (each diagram needs slide and slot; for files use places). Writes a new pptx (pptx, default <deck>-combo.pptx in out_dir); the input deck is not changed. Masters, layouts and other slides are kept as they are." },
+      places: { type: "array", description: "With deck and files: where each file goes", items: { type: "object", required: ["name", "slide", "slot"], properties: { name: { type: "string", description: "File name without extension" }, slide: { type: "number" }, slot: { type: "string" } } } },
       palette: { type: "string", description: "Path of a color table to use instead of the built-in colors: a slide-master spec_lock.md (its '## colors' lines) or a .json of role colors (see README). Default: env COMBO_PALETTE, else built-in colors." } } } },
   { name: "diagram_guide", description: "Short syntax guide and drawing rules for render_diagram.", inputSchema: { type: "object", properties: {} } },
 ];
@@ -28,13 +30,13 @@ const text = (t, isError) => ({ content: [{ type: "text", text: t }], ...(isErro
 async function call(name, a = {}) {
   if (name === "diagram_guide") return text(GUIDE);
   if (name !== "render_diagram") throw Object.assign(new Error("unknown tool " + name), { code: -32602 });
-  const inputs = (a.diagrams || []).map(d => ({ name: String(d.name).replace(/[\\/:*?"<>|]/g, "_"), source: d.puml ?? d.svg ?? "", svg: d.puml == null && d.svg != null }));
-  for (const f of a.files || []) inputs.push({ name: path.basename(f).replace(/\.[^.]+$/, ""), source: fs.readFileSync(f, "utf8"), path: f, svg: /\.svg$/i.test(f) });
+  const inputs = (a.diagrams || []).map(d => ({ name: String(d.name).replace(/[\\/:*?"<>|]/g, "_"), source: d.puml ?? d.svg ?? "", svg: d.puml == null && d.svg != null, slide: d.slide, slot: d.slot }));
+  for (const f of a.files || []) { const name = path.basename(f).replace(/\.[^.]+$/, ""), pl = (a.places || []).find(p => p.name === name) || {}; inputs.push({ name, source: fs.readFileSync(f, "utf8"), path: f, svg: /\.svg$/i.test(f), slide: pl.slide, slot: pl.slot }); }
   if (!inputs.length) return text("Give diagrams or files.", true);
   if (!a.out_dir) return text("out_dir is required.", true);
-  const pptx = a.pptx === "" ? null : path.resolve(a.out_dir, a.pptx || "diagrams.pptx");
+  const pptx = a.pptx === "" ? null : a.deck && !a.pptx ? null : path.resolve(a.out_dir, a.pptx || "diagrams.pptx");
   for (const i of inputs) { fs.mkdirSync(a.out_dir, { recursive: true }); if (!i.svg) fs.writeFileSync(path.join(a.out_dir, i.name + ".puml"), i.source); else if (!i.path) fs.writeFileSync(path.join(a.out_dir, i.name + ".plantuml.svg"), i.source); }
-  const r = await render(inputs, { outDir: a.out_dir, pptx, header: a.header, size: a.size || "fit", minPt: a.min_pt || 1.0, font: a.font, fontFile: a.font_file, color: a.color || "rich", splines: a.splines || "auto", layout: a.layout, palette: a.palette });
+  const r = await render(inputs, { outDir: a.out_dir, pptx, header: a.header, size: a.size || "fit", minPt: a.min_pt || 1.0, font: a.font, fontFile: a.font_file, color: a.color || "rich", splines: a.splines || "auto", layout: a.layout, palette: a.palette, deck: a.deck });
   return text(r.report);
 }
 const rl = readline.createInterface({ input: process.stdin });
