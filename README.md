@@ -270,8 +270,13 @@ The report lists `approximation:` lines — hollow arrowheads (inheritance, aggr
 
 ## Previous version · 이전 판 (Python skill)
 
-The earlier Claude Code skill (Python + Graphviz + python-pptx, Noto Sans KR bundled) is kept as tag [`v0.1-python`](https://github.com/majoongcheon/combo-diagram/tree/v0.1-python) and branch [`python`](https://github.com/majoongcheon/combo-diagram/tree/python):
-이전 Claude Code 스킬 판(Python · Graphviz · python-pptx, Noto Sans KR 포함)은 태그 `v0.1-python` 과 브랜치 `python` 에 남겨 두었습니다:
+The earlier Claude Code skill (Python + Graphviz + python-pptx) is kept on branch [`python`](https://github.com/majoongcheon/combo-diagram/tree/python):
+이전 Claude Code 스킬 판(Python · Graphviz · python-pptx)은 브랜치 `python` 에 남겨 두었습니다:
+
+| Tag · 태그 | What it is · 내용 |
+|---|---|
+| [`v0.2-python`](https://github.com/majoongcheon/combo-diagram/tree/v0.2-python) (= branch `python`) | Same SVG and pptx as the Node edition v0.2.0 for the same input; uses this PC's default font, no bundled font files. PlantUML layout · SVG input, deck palette and deck insert (v0.3.0 and later) are main only. · Node 판 v0.2.0 과 같은 입력이면 같은 SVG · pptx. 글꼴은 이 PC 기본 글꼴(글꼴 파일 없음). PlantUML 배치 · SVG 입력 · 덱 색표 · 덱에 넣기(v0.3.0 이후)는 main 에만 있음 |
+| [`v0.1-python`](https://github.com/majoongcheon/combo-diagram/tree/v0.1-python) | First public skill, Noto Sans KR bundled · 처음 공개한 스킬, Noto Sans KR 포함 |
 
 ```
 git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/skills/combo-diagram
