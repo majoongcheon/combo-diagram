@@ -16,7 +16,11 @@ export function openDeck(bytes) {
   const target = id => attr((new RegExp('<Relationship[^>]*Id="' + id + '"[^>]*>').exec(prels) || [""])[0], "Target");
   const slides = [...pres.matchAll(/<p:sldId [^>]*r:id="([^"]+)"/g)].map(m => rel("ppt", target(m[1])));
   // 테마 글꼴(본문): 덱에 넣을 때 기본 글꼴 후보
-  const theme = txt("ppt/theme/theme1.xml"), minor = (/<a:minorFont>([\s\S]*?)<\/a:minorFont>/.exec(theme) || [])[1] || "";
+  // 테마: 첫 슬라이드 마스터의 rels 가 가리키는 파일(이름이 theme1.xml 이 아닐 수 있다, 피클 #9 의견)
+  const mId = (/<p:sldMasterId [^>]*r:id="([^"]+)"/.exec(pres) || [])[1], mPath = mId ? rel("ppt", target(mId)) : "";
+  const mRels = mPath ? txt(mPath.replace(/([^/]+)$/, "_rels/$1.rels")) : "", tRel = (/<Relationship[^>]*\/theme"[^>]*>/.exec(mRels) || [""])[0];
+  const themePath = tRel ? rel(path.posix.dirname(mPath), attr(tRel, "Target")) : "ppt/theme/theme1.xml";
+  const theme = txt(themePath), minor = (/<a:minorFont>([\s\S]*?)<\/a:minorFont>/.exec(theme) || [])[1] || "";
   return { files, txt, slides, themeFont: { latin: attr((/<a:latin [^>]*>/.exec(minor) || [""])[0], "typeface") || "", ea: attr((/<a:ea [^>]*>/.exec(minor) || [""])[0], "typeface") || "" } };
 }
 
@@ -50,24 +54,42 @@ export function findSlot(deck, slideNo, slot) {
   const srels = deck.txt(slidePath.replace(/slides\/(slide\d+\.xml)$/, "slides/_rels/$1.rels"));
   const layPath = rel(path.posix.dirname(slidePath), attr((/<Relationship[^>]*slideLayout"[^>]*>|<Relationship[^>]*Target="[^"]*slideLayout[^"]*"[^>]*>/.exec(srels) || [""])[0], "Target") || "");
   const layShapes = deck.files[layPath] ? topShapes(deck.txt(layPath)) : [];
-  const byPh = ph => layShapes.find(s => s.ph && ph && s.ph.idx === ph.idx && (ph.idx !== "0" || s.ph.type === ph.type));
+  // 레이아웃의 마스터: 레이아웃 자리표시자에도 크기가 없으면 마스터에서 물려받는다(피클 #9 의견)
+  const lrels = deck.txt(layPath.replace(/([^/]+)$/, "_rels/$1.rels")), mrel = (/<Relationship[^>]*\/slideMaster"[^>]*>/.exec(lrels) || [""])[0];
+  const masShapes = mrel ? topShapes(deck.txt(rel(path.posix.dirname(layPath), attr(mrel, "Target")))) : [];
+  const same = (s, ph) => s.ph && ph && (ph.idx !== "0" ? s.ph.idx === ph.idx : s.ph.type === ph.type);
+  const phBox = ph => { const l = layShapes.find(s => same(s, ph)), m = masShapes.find(s => same(s, ph)); return (l && boxOf(l.xml)) || (m && boxOf(m.xml)) || null; };
   let t = shapes.find(s => matches(s.name, slot)) || (/^\d+$/.test(String(slot)) ? shapes.find(s => s.ph && s.ph.idx === String(slot)) : null);
   if (t) {
-    const box = boxOf(t.xml) || (t.ph && byPh(t.ph) && boxOf(byPh(t.ph).xml));
-    if (!box) return { error: "slide " + slideNo + ": '" + t.name + "' has no size (no xfrm on the slide or its layout)" };
+    const box = boxOf(t.xml) || (t.ph && phBox(t.ph));
+    if (!box) return { error: "slide " + slideNo + ": '" + t.name + "' has no size (no xfrm on the slide, its layout or master)" };
     return { slidePath, xml, target: t, box, how: "'" + t.name + "'" + (t.hidden ? " (hidden, kept)" : " (replaced)") };
   }
   const l = layShapes.find(s => matches(s.name, slot)) || (/^\d+$/.test(String(slot)) ? layShapes.find(s => s.ph && s.ph.idx === String(slot)) : null);
-  if (l && boxOf(l.xml)) return { slidePath, xml, target: null, box: boxOf(l.xml), how: "layout placeholder '" + l.name + "'" };
+  const lb = l && (boxOf(l.xml) || (l.ph && phBox(l.ph)));
+  if (lb) return { slidePath, xml, target: null, box: lb, how: "layout placeholder '" + l.name + "'" };
   const names = [...shapes.map(s => s.name), ...layShapes.filter(s => s.ph).map(s => s.name + " (layout)")].filter(Boolean);
   return { error: "slide " + slideNo + ": no shape named '" + slot + "', 'diagram:" + slot + "' or '" + slot + "-slot …'. Shapes: " + names.slice(0, 12).join(", ") };
+}
+
+// pptx 에 실제로 그리는 글자 크기(px) 전부: 노드 보조 글자(size-3) · 카드 행 · 꼬리표(9) · 프레임 탭(11) · 메모(12) 포함(피클 #9 의견, pptx.js drawDiagram 과 같게)
+export function textSizes(d) {
+  const out = [];
+  for (const op of d.ops) {
+    if (op.k === "node") { out.push(op.size); if (op.sub) out.push(op.size - 3); if (op.tag) out.push(9); }
+    else if (op.k === "card") { out.push(op.size, ...op.rows.map(r => r.size)); }
+    else if (op.k === "frame") out.push(11);
+    else if (op.k === "bar") out.push(12);
+    else if (op.size > 0) out.push(op.size);
+  }
+  return out.filter(v => v > 0);
 }
 
 export function placeDiagram(deck, spot, item, o) {
   // spot: findSlot 결과, item: {name, d}, o: {tw, face, minPt, maxPt} → 그린 크기 · 경고. deck.files 의 쪽 xml 을 바꾼다
   const [bx, by, bw, bh] = spot.box, d = item.d, warn = [];
   let sc = Math.min(bw / d.w, bh / d.h);   // EMU / px
-  const sizes = d.ops.map(op => op.size).filter(v => v > 0), big = sizes.length ? Math.max(...sizes) : 0, small = sizes.length ? Math.min(...sizes) : 0;
+  const sizes = textSizes(d), big = sizes.length ? Math.max(...sizes) : 0, small = sizes.length ? Math.min(...sizes) : 0;
   if (o.maxPt && big && big * sc / 12700 > o.maxPt) sc = o.maxPt * 12700 / big;   // 덱의 그림 글자 크기보다 크게 그리지 않는다
   if (small && small * sc / 12700 < (o.minPt || 7)) warn.push("small text: " + (small * sc / 12700).toFixed(1) + " pt in this slot (< " + (o.minPt || 7) + " pt) - use a bigger slot, split the diagram or shorten text");
   const ids = [...spot.xml.matchAll(/<p:cNvPr [^>]*\bid="(\d+)"/g)].map(m => +m[1]);

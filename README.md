@@ -185,12 +185,12 @@ The slot is found on the slide, in this order · 자리 찾는 순서:
 3. a slide-master structured slot: `SLOT-slot …` (e.g. `primary-exhibit` → `primary-exhibit-slot Proxy Content`) · slide-master structured 자리
 4. a number: the placeholder idx · 숫자면 자리표시자 idx
 
-A placeholder with no size on the slide takes the size from its layout. The slot shape is replaced (a hidden one is kept). If nothing matches, the report lists the shape names on that slide.
-쪽에 크기가 없는 자리표시자는 레이아웃의 크기를 씁니다. 자리 도형은 그림으로 바뀌고(숨긴 도형은 남김), 찾지 못하면 그 쪽의 도형 이름을 보고에 적습니다.
+A placeholder with no size on the slide takes the size from its layout, then from the slide master. The slot shape is replaced (a hidden one is kept). If nothing matches, the report lists the shape names on that slide.
+쪽에 크기가 없는 자리표시자는 레이아웃, 그다음 슬라이드 마스터의 크기를 씁니다. 자리 도형은 그림으로 바뀌고(숨긴 도형은 남김), 찾지 못하면 그 쪽의 도형 이름을 보고에 적습니다.
 
 - Font · 글꼴: `font` option → `font_family` in the palette's `spec_lock.md` → the deck's theme body font → this PC's default. The text names that font so widths match what was measured.
   `font` 옵션 → 색표 spec_lock.md 의 `font_family` → 덱 테마 본문 글꼴 → 이 PC 기본. 잰 글꼴 이름을 글자에 적어 너비가 맞습니다.
-- Text size · 글자 크기: if `spec_lock.md` has `## typography` lines `diagram_xs` … `diagram_xxl` (pt), the largest is the upper limit and the smallest is the lower limit for the warning (otherwise 7 pt). The report gives the size per diagram, e.g. `deck: [flow] slide 2 'diagram:flow' (replaced), 5.12 x 4.80 in, text 8.1-10.4 pt - OK`.
+- Text size · 글자 크기: if `spec_lock.md` has `## typography` lines `diagram_xs` … `diagram_xxl` (pt), the largest is the upper limit and the smallest is the lower limit for the warning (otherwise 7 pt); sub text, card rows and tags count too. In deck mode the 16:9 slide checks (low fill, small text on the stand-alone slide) are skipped. If the deck cannot be opened or the output is the input deck (also in another letter case on Windows · macOS), nothing is written and the report ends with the fix line, not "All checks passed". The report gives the size per diagram, e.g. `deck: [flow] slide 2 'diagram:flow' (replaced), 5.12 x 4.80 in, text 8.1-10.4 pt - OK`.
   spec_lock.md 의 `diagram_xs` ~ `diagram_xxl` 중 큰 값은 상한, 작은 값은 경고 기준(없으면 7 pt). 보고에 그림마다 크기와 글자 pt 가 나옵니다.
 - Colors: give `palette` (above) so the diagram uses the deck colors. · 색은 위 `palette` 로 덱과 맞춥니다.
 

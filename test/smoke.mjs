@@ -1,8 +1,8 @@
 // 구조에서의 위치: 시험 전용. npm test 가 부른다(컨테이너 · CI 도 같은 스크립트). src/index.js 의 render 와 bin/mcp.js 를 직접 불러 보고와 결과 파일을 검사한다.
 // 기대 배치는 EXPECT_LAYOUT 로 준다: builtin(기본) · plantuml(PlantUML 있음) · missing(설정은 plantuml, PlantUML 없음)
-import fs from "fs"; import os from "os"; import path from "path"; import { spawn } from "child_process";
+import fs from "fs"; import os from "os"; import path from "path"; import { spawn } from "child_process"; import { fileURLToPath } from "url";
 import { render } from "../src/index.js";
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, "$1")), "..");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const VERSION = JSON.parse(fs.readFileSync(path.join(root, "package.json"))).version;
 const expect = process.env.EXPECT_LAYOUT || "builtin";
 const layout = expect === "builtin" ? "builtin" : "plantuml";
@@ -35,7 +35,7 @@ if (expect === "plantuml") {
 // 3) 색표: spec_lock.md · JSON · 잘못된 파일, 호출마다 기본값으로 되돌아가는지 (2026-12-19)
 //    기대: 4색 → 6역할(primary→ink, accent→link · user_line, warn→accent, blue_soft→user_fill · zone1_fill)
 const lock = path.join(out, "spec_lock.md"), js = path.join(out, "colors.json"), badJs = path.join(out, "bad.json");
-fs.writeFileSync(lock, "## canvas\n- viewBox: 0 0 1280 720\n\n## colors\n- primary: #102030\n- accent: #1457A8\n- warn: #AA3300\n- blue_soft: #EEF3FA\n\n## typography\n- body: 24\n");
+fs.writeFileSync(lock, "## canvas\n- viewBox: 0 0 1280 720\n\n## colors\n- primary: #102030\n- accent: #1457A8\n- warn: #AA3300\n- blue_soft: #EEF3FA\n- olive: #808000\n- teal_line: teal\n\n## typography\n- body: 24\n");
 fs.writeFileSync(js, JSON.stringify({ ink: "#111111", link: "#0055AA", nope: "#000000", muted: "blue" }));
 fs.writeFileSync(badJs, "{ not json");
 const uc = [{ name: "uc", source: inputs.find(i => i.name === "usecase_overview").source }];
@@ -52,6 +52,14 @@ p = await render(uc, { outDir: path.join(out, "p"), pptx: null, png: false, layo
 check(/palette: bad\.json is not valid JSON/.test(p.report) && svgOf("uc").includes("#00143A"), "broken JSON falls back to default colors");
 p = await render(uc, { outDir: path.join(out, "p"), pptx: null, png: false, layout: "builtin", palette: path.join(out, "none.md") });
 check(/palette: cannot read/.test(p.report), "missing palette file reported");
+{ const r0 = await render(uc, { outDir: path.join(out, "p0"), pptx: null, png: false, layout: "builtin", palette: lock });
+  check(/ignored: teal_line \(not #RRGGBB\), olive \(no role\)/.test(r0.report), "spec_lock.md bad value and unmapped name reported: " + (r0.report.match(/ignored: .*$/m) || [""])[0]); }
+// 동시 호출: 색표가 다른 render 둘을 겹쳐 불러도 각자 자기 색으로 그린다(피클 #8 의견)
+{ const [a, b] = await Promise.all([
+    render(uc, { outDir: path.join(out, "ca"), pptx: null, png: false, layout: "builtin", palette: js }),
+    render(uc, { outDir: path.join(out, "cb"), pptx: null, png: false, layout: "builtin" })]);
+  const sa = fs.readFileSync(path.join(out, "ca", "uc.svg"), "utf8").toUpperCase(), sb = fs.readFileSync(path.join(out, "cb", "uc.svg"), "utf8").toUpperCase();
+  check(/colors\.json/.test(a.report) && sa.includes("#111111") && !sb.includes("#111111") && sb.includes("#00143A"), "concurrent renders keep their own palettes"); }
 
 // 4b) 덱에 넣기: 새로 만든 시험 덱(structured 쪽 · flat 쪽)에 넣고 구조를 검사한다 (2026-12-19)
 {
@@ -77,6 +85,22 @@ check(/palette: cannot read/.test(p.report), "missing palette file reported");
   check(/no shape named 'nowhere'.*Shapes: .*diagram-slot Placeholder/.test(e1.report), "deck: unknown slot lists the shapes");
   const e2 = await render([two[0]], { outDir: path.join(out, "d"), png: false, layout: "builtin", deck: dIn, pptx: dIn });
   check(/same file as the input deck/.test(e2.report), "deck: refuses to overwrite the input deck");
+
+  // 피클 #9 의견: 보조 글자까지 잰 pt, 덱 실패는 ok=false, 대소문자만 다른 원본 경로, 마스터에서 크기 물려받기, 덱 모드의 단독 쪽 검사
+  const subSrc = "@startuml\nactor 사용자\nrectangle \"주문 서버\\nAPI 처리\" as srv\n사용자 --> srv\n@enduml\n";
+  const sb = await render([{ name: "sub", source: subSrc, slide: 2, slot: "flow" }], { outDir: path.join(out, "d"), png: false, layout: "builtin", deck: dIn, pptx: dOut });
+  const tm = /text (\d+\.\d)-(\d+\.\d) pt/.exec(sb.report);
+  check(tm && +tm[1] < +tm[2] && !/low fill/.test(sb.report), "deck: smallest text counts sub text (" + (tm ? tm[0] : "none") + "), no 16:9 low-fill check");
+  const gone = path.join(out, "d", "never.pptx");
+  const e4 = await render([two[0]], { outDir: path.join(out, "d"), png: false, layout: "builtin", deck: path.join(out, "no-such.pptx"), pptx: gone });
+  check(!e4.ok && /deck: cannot open/.test(e4.report) && !/All checks passed/.test(e4.report) && !fs.existsSync(gone), "deck: unreadable deck fails and writes no stand-alone pptx");
+  if (process.platform === "win32" || process.platform === "darwin") {
+    const before = fs.readFileSync(dIn), e5 = await render([two[0]], { outDir: path.join(out, "d"), png: false, layout: "builtin", deck: dIn, pptx: dIn.replace(/deck\.pptx$/, "DECK.pptx") });
+    check(!e5.ok && /same file as the input deck/.test(e5.report) && Buffer.compare(before, fs.readFileSync(dIn)) === 0, "deck: same path in other letter case is refused");
+  }
+  const e6 = await render([{ ...two[0], slide: 3, slot: "Content Placeholder 2" }], { outDir: path.join(out, "d"), png: false, layout: "builtin", deck: dIn, pptx: dOut });
+  const s3 = strFromU8(unzipSync(fs.readFileSync(dOut))["ppt/slides/slide3.xml"]);
+  check(e6.ok !== undefined && /deck: 1 of 1/.test(e6.report) && inside(gbox(s3, "uc"), [609600, 1600200, 10972800, 4525963]), "deck: placeholder size inherited from the master");
   const e3 = await render([{ name: "x", source: two[0].source }], { outDir: path.join(out, "d"), png: false, layout: "builtin", deck: dIn, pptx: dOut });
   check(/not placed - give slide and slot/.test(e3.report), "deck: diagram without slide/slot is reported");
 }

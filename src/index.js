@@ -48,7 +48,20 @@ function checks(d, tw, scale) {
   return [...new Set(out)];
 }
 
-export async function render(inputs, opt = {}) {
+// 색표 · 글꼴이 모듈 전역(style.js)에 적용되므로, 한 프로세스(MCP 서버)에서 render 가 겹치지 않게 차례로 돌린다(피클 #8 의견)
+let queue = Promise.resolve();
+// 같은 파일인지: 대소문자를 가리지 않는 파일 시스템(Windows · macOS)과 링크까지 본다(피클 #9 의견)
+function samePath(a, b) {
+  const n = p => { let r = path.resolve(p); try { r = fs.realpathSync.native(r); } catch {} return process.platform === "win32" || process.platform === "darwin" ? r.toLowerCase() : r; };
+  return n(a) === n(b);
+}
+export function render(inputs, opt = {}) {
+  const run = queue.then(() => renderOne(inputs, opt));
+  queue = run.catch(() => {});
+  return run;
+}
+
+async function renderOne(inputs, opt = {}) {
   // inputs: [{name, source}] ; opt: {outDir, pptx, header, size:'fit'|'grow', minPt, font, fontFile, color:'rich'|'plain', png:true, lines:'connector'|'route', layout:'builtin'|'plantuml' (default: env COMBO_LAYOUT or builtin), palette: spec_lock.md | .json (default: env COMBO_PALETTE), deck: 넣을 pptx (inputs 의 slide · slot 자리에 그림을 넣는다)}
   const o = { size: "fit", minPt: 1.0, color: "rich", png: true, ...opt }, rich = o.color !== "plain";
   // 색표: 옵션 palette → 환경 변수 COMBO_PALETTE. 없으면 기본 색. 호출마다 기본값에서 다시 시작한다
@@ -81,8 +94,9 @@ export async function render(inputs, opt = {}) {
     fs.writeFileSync(svgPath, svg); files.push(svgPath);
     const sc = Math.min(885 / d.w, 432 / d.h), fill = (d.w * sc) * (d.h * sc) / (885 * 432);
     const slideSc = o.size === "grow" ? growPt(d, o.minPt) : sc;
-    const warn = pre.concat(checks(d, tw, slideSc), r.warn.map(w => "approximation: " + w));
-    if (fill < FILL_MIN && o.size !== "grow") warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): " + (r.type === "ACTIVITY"
+    // 덱에 넣을 때는 자리 크기로 글자 pt 를 따로 재므로, 16:9 단독 쪽 기준의 글자 크기 · 채움 검사는 하지 않는다(피클 #9 의견)
+    const warn = pre.concat(checks(d, tw, o.deck ? Infinity : slideSc), r.warn.map(w => "approximation: " + w));
+    if (fill < FILL_MIN && o.size !== "grow" && !o.deck) warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): " + (r.type === "ACTIVITY"
       ? "the flow is " + (d.h > d.w ? "tall" : "wide") + ". " + (pre.some(w => w.startsWith("direction:")) ? "S" : "Add 'left to right direction' (" + (auto ? "drawn by the built-in layout" : "with .puml input and the built-in layout") + "), s") + "plit the flow, or use --size grow."
       : "the layout comes from PlantUML; " + (d.h > d.w ? "add" : "remove") + " 'left to right direction' in the .puml and " + (auto ? "render" : "export the SVG") + " again, split the diagram, or use --size grow."));
     report.push("[" + name + "] plantuml-svg " + r.type + ", " + r.boxes + " box(es), " + r.glued + " glued line(s), " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
@@ -120,8 +134,9 @@ export async function render(inputs, opt = {}) {
     fs.writeFileSync(svgPath, svg); files.push(svgPath);
     const sc = Math.min(885 / d.w, 432 / d.h), fill = (d.w * sc) * (d.h * sc) / (885 * 432);
     const slideSc = o.size === "grow" ? growPt(d, o.minPt) : sc;
-    const warn = pre.concat(checks(d, tw, slideSc));
-    if (fill < FILL_MIN && o.size !== "grow") warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the diagram is a wide band or tall column, so text gets small. Try 'left to right direction' (or remove it), or split the diagram.");
+    // 덱에 넣을 때는 자리 크기로 글자 pt 를 따로 재므로, 16:9 단독 쪽 기준의 글자 크기 · 채움 검사는 하지 않는다(피클 #9 의견)
+    const warn = pre.concat(checks(d, tw, o.deck ? Infinity : slideSc));
+    if (fill < FILL_MIN && o.size !== "grow" && !o.deck) warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the diagram is a wide band or tall column, so text gets small. Try 'left to right direction' (or remove it), or split the diagram.");
     if (P.unknown.length) warn.push("ignored lines (unsupported syntax): " + P.unknown.slice(0, 5).map(s => JSON.stringify(s)).join(", ") + (P.unknown.length > 5 ? " ..." : ""));
     report.push("[" + name + "] " + (P.seq ? "sequence" : "graph") + " " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
     for (const w of warn) report.push("  - " + w);
@@ -136,10 +151,12 @@ export async function render(inputs, opt = {}) {
       const p = path.join(o.outDir, m.name + ".png"); const img = r.render(); fs.writeFileSync(p, img.asPng()); img.free(); r.free(); files.push(p);
     }
   }
+  // 덱을 열지 못했으면 실패로 남긴다(마지막 줄이 All checks passed 가 되지 않게, 피클 #9 의견)
+  if (deckErr) for (const m of made) m.warn.push("not placed: " + deckErr);
   if (deck) {
     // 덱에 넣기: 그림마다 쪽 · 자리를 찾아 그 크기에 맞춰 그린다. 원본 덱은 덮어쓰지 않는다
     const outPath = path.resolve(o.pptx || path.join(o.outDir, path.basename(o.deck).replace(/\.pptx$/i, "") + "-combo.pptx"));
-    if (outPath === path.resolve(o.deck)) report.push("deck: output is the same file as the input deck; give another pptx path (the original is not overwritten)");
+    if (samePath(outPath, o.deck)) { report.push("deck: output is the same file as the input deck; give another pptx path (the original is not overwritten)"); for (const m of made) m.warn.push("not placed: output is the input deck"); }
     else {
       let placed = 0;
       for (const m of made) {
@@ -155,7 +172,7 @@ export async function render(inputs, opt = {}) {
       fs.mkdirSync(path.dirname(outPath), { recursive: true }); fs.writeFileSync(outPath, saveDeck(deck)); files.push(outPath);
       report.push("deck: " + placed + " of " + made.length + " diagram(s) placed, masters, layouts and other slides unchanged");
     }
-  } else if (o.pptx) {
+  } else if (o.pptx && !o.deck) {  // 덱을 요청했는데 열지 못했으면 단독 pptx 를 만들지 않는다
     const r = buildPptx(made.map(m => ({ title: m.title, d: m.d })), { font: F.name, header: o.header || "", size: o.size, minPt: o.minPt, tw });
     fs.mkdirSync(path.dirname(path.resolve(o.pptx)), { recursive: true });
     fs.writeFileSync(o.pptx, r.bytes); files.push(path.resolve(o.pptx));
