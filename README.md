@@ -41,27 +41,65 @@ A general-user review (students · office workers) is in [docs/reviews](docs/rev
 
 Requires [Node.js](https://nodejs.org) 20 or later (Node 18 stops with a clear error). · [Node.js](https://nodejs.org) 20 이상이 필요합니다(18 에서는 알림을 내고 멈춥니다).
 
+**1) Release package · 배포 파일 받기 (recommended · 권장)**
+
+Download `combo-diagram-v0.6.0.zip` (or the latest version) from [Releases](https://github.com/majoongcheon/combo-diagram/releases) and extract it to a folder such as `C:\combo-diagram` or `~/combo-diagram` — it is ready to use. The dependencies (`node_modules`) are inside the zip, so there is no `git`, no `npm ci` and no download during install.
+[Releases](https://github.com/majoongcheon/combo-diagram/releases) 에서 `combo-diagram-v0.6.0.zip`(또는 최신 판)을 받아 `C:\combo-diagram` · `~/combo-diagram` 같은 폴더에 풀면 바로 씁니다. 의존성(`node_modules`)이 함께 들어 있어 `git` · `npm ci` · 설치 중 내려받기가 필요 없습니다.
+
+The release zip is published from the first `v*` tag after the release workflow is merged (planned: v0.6.0). If the Releases page has no zip yet, use 2) or 3) below.
+배포 zip 은 릴리스 워크플로가 들어간 뒤 첫 `v*` 태그(예정: v0.6.0)부터 올라옵니다. Releases 페이지에 아직 zip 이 없으면 아래 2) · 3) 을 씁니다.
+
+Check · 확인 (makes SVG · PNG in `out/` and a pptx · `out/` 에 SVG · PNG 와 pptx 를 만듭니다):
+
+```
+cd combo-diagram
+node bin/cli.js examples/usecase_overview.puml examples/seq_order.puml examples/arch.puml --out out --pptx out/test.pptx
+```
+
+The last lines list the files and any warnings. · 마지막 줄에 만든 파일과 경고가 나옵니다.
+In the extracted folder, `node test/bundle.mjs` runs the CLI and the MCP server once to show they work offline; `node test/smoke.mjs` runs the full test. · 푼 폴더에서 `node test/bundle.mjs` 는 CLI 와 MCP 서버가 오프라인으로 도는지 한 번 돌려 보고, `node test/smoke.mjs` 는 전체 시험을 돌립니다.
+
+Check the download · 받은 파일 확인 (optional but recommended · 선택이지만 권장): the Release also has `SHA256SUMS.txt`. Compare it with the zip's SHA-256 (run in the folder that holds both files). · Release 에 함께 올라오는 `SHA256SUMS.txt` 와 zip 의 SHA-256 을 맞춰 봅니다(두 파일이 있는 폴더에서 실행).
+
+Windows PowerShell:
+```
+Get-FileHash .\combo-diagram-v0.6.0.zip -Algorithm SHA256
+```
+macOS · Linux:
+```
+shasum -a 256 -c SHA256SUMS.txt    # macOS (Linux: sha256sum -c SHA256SUMS.txt)
+```
+PowerShell shows the hash in upper case; letter case does not matter. · PowerShell 은 대문자로 보여 주며 대소문자는 상관없습니다.
+
+The zip was built by this repository's GitHub Actions from the tagged commit and has a signed build provenance (SLSA). With [GitHub CLI](https://cli.github.com) you can check who built it · 이 zip 은 이 저장소의 GitHub Actions 가 태그된 커밋에서 만들었고 서명된 빌드 출처 증명(SLSA)이 붙어 있습니다. [GitHub CLI](https://cli.github.com) 로 확인합니다:
+```
+gh attestation verify combo-diagram-v0.6.0.zip --repo majoongcheon/combo-diagram
+```
+
+**Why a .zip and not an .exe · 왜 .exe 가 아니라 .zip 인가**
+
+- An unsigned `.exe` triggers Windows SmartScreen and antivirus warnings and is blocked by macOS Gatekeeper; a code-signing certificate costs money, and bundling Node.js (about 90 MB more) means shipping Node security updates again with every release.
+  서명하지 않은 `.exe` 는 Windows SmartScreen · 백신 오탐이 나고 macOS Gatekeeper 가 막습니다. 코드 서명 인증서는 비용이 들고, Node.js 를 함께 묶으면 약 90 MB 가 더 커지며 Node 보안 패치를 릴리스마다 다시 내야 합니다.
+- The dependencies are only three pure JS/WASM packages with no native add-ons, so the same `.zip` runs on Windows, macOS and Linux with the Node.js you already have. GitHub Actions builds it from the tagged commit and publishes it with `SHA256SUMS.txt` and a build-provenance attestation; no binary is committed to git, and no third-party action is used (the release is published with the official GitHub CLI).
+  의존성은 네이티브 애드온이 없는 순수 JS/WASM 3개뿐이라 같은 `.zip` 이 Windows · macOS · Linux 에서 이미 있는 Node.js 로 그대로 돕니다. GitHub Actions 가 태그된 커밋에서 만들어 `SHA256SUMS.txt` 와 빌드 출처 증명을 함께 올리며, git 에 바이너리를 넣지 않고 서드파티 액션도 쓰지 않습니다(릴리스 게시는 공식 GitHub CLI).
+
+**2) Install from git · git 으로 받기**
+
 ```
 git clone --depth 1 https://github.com/majoongcheon/combo-diagram.git
 cd combo-diagram
 npm ci
 ```
 
-`--depth 1` skips the history (older versions bundled font files). You can also download the ZIP from GitHub and run `npm ci` in the folder.
-`--depth 1` 은 이력을 받지 않습니다(옛 판은 글꼴 파일을 담고 있었음). GitHub 에서 ZIP 으로 받아 그 폴더에서 `npm ci` 를 해도 됩니다.
+`--depth 1` skips the history (older versions bundled font files). You can also download the source ZIP from GitHub and run `npm ci` in the folder.
+`--depth 1` 은 이력을 받지 않습니다(옛 판은 글꼴 파일을 담고 있었음). GitHub 에서 소스 ZIP 을 받아 그 폴더에서 `npm ci` 를 해도 됩니다.
 
-Check · 확인 (writes 5 diagrams to `out/` · `out/` 에 그림 5개):
-
-```
-node bin/cli.js examples/usecase_overview.puml examples/seq_order.puml examples/arch.puml --out out --pptx out/test.pptx
-```
-
-The last lines list the files and any warnings. · 마지막 줄에 만든 파일과 경고가 나옵니다.
+**3) No download · 받지 않고 npx** — needs Git; npx downloads and caches the package (see [Connect to your AI](#connect-to-your-ai--ai-에-연결-mcp)). · Git 이 필요하고 npx 가 받아 둡니다([AI 에 연결](#connect-to-your-ai--ai-에-연결-mcp)).
 
 ## Connect to your AI · AI 에 연결 (MCP)
 
-Replace `/path/to/combo-diagram` with the folder you cloned (Windows: `C:/Users/me/combo-diagram`).
-`/path/to/combo-diagram` 은 받은 폴더 경로로 바꿉니다(Windows 예: `C:/Users/me/combo-diagram`).
+Replace `/path/to/combo-diagram` with the folder you extracted from the release package or cloned (Windows: `C:/Users/me/combo-diagram`).
+`/path/to/combo-diagram` 은 배포 zip 을 풀거나 clone 한 폴더 경로로 바꿉니다(Windows 예: `C:/Users/me/combo-diagram`).
 
 **Claude Code**
 ```
