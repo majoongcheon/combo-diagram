@@ -143,6 +143,42 @@ check(/palette: cannot read/.test(p.report), "missing palette file reported");
     // 1.2020 판은 메모를 상자가 아닌 선으로 읽는다 → 글이 있고 초록(#FEFFDD 를 준 색으로 잘못 본 것)이 아닌지만 본다
     check(svg("note").includes(">memo</text>") && fill("note", "memo") !== "#E7F4EC", "PlantUML layout: note is not tinted green " + fill("note", "memo")); } }
 
+// 3-3) 긴 흐름 접기 · 판정 선의 끝 (v0.7.0). 크기는 보고의 px 로, 선의 끝은 SVG 좌표로 본다
+{ const { unzipSync, strFromU8 } = await import("fflate");
+  const dir = path.join(out, "fold"), svg = n => fs.readFileSync(path.join(dir, n + ".svg"), "utf8");
+  const step = i => ':step ' + i + '\\nsome detail text ' + i + ';', many = n => [...Array(n)].map((_, i) => step(i + 1)).join("\n");
+  const src = { wide: '@startuml\nleft to right direction\n' + many(9) + '\n@enduml', tall: '@startuml\n' + many(12) + '\n@enduml', short: '@startuml\nleft to right direction\n' + many(3) + '\n@enduml',
+    zone: '@startuml\nleft to right direction\nrectangle "first box" as a\nrectangle "Zone" {\nrectangle "in one" as b\nrectangle "in two" as c\nrectangle "in three" as d\n}\nrectangle "after one" as e\nrectangle "after two" as f\nrectangle "after three" as g\nrectangle "after four" as h\na --> b : go\nb --> c\nc --> d\nd --> e\ne --> f\nf --> g\ng --> h\n@enduml',
+    yesno: '@startuml\n:준비;\nif (통과?) then (yes)\n:진행;\nelse (no)\n:멈춤;\nendif\n@enduml', both: '@startuml\n:ready;\nif (which ?) then (left)\n:one;\nelse (right)\n:two;\nendif\n@enduml' };
+  const inp = Object.entries(src).map(([name, source]) => ({ name, source }));
+  const f = await render(inp, { outDir: dir, pptx: path.join(dir, "f.pptx"), png: false, layout: "builtin" });
+  const sec = (r, n) => r.report.split("\n[" + n + "] ")[1].split("\n[")[0], sz = (r, n) => /(\d+)x(\d+)px/.exec(sec(r, n)).slice(1).map(Number), at = (n, t) => { const m = new RegExp('<text x="([\\d.]+)" y="([\\d.]+)"[^>]*>' + t + "</text>").exec(svg(n)); return m ? [+m[1], +m[2]] : [NaN, NaN]; };
+  const ptOf = n => +/-> ([\d.]+) pt/.exec(sec(f, n))?.[1];
+  check(/folded: .* rows/.test(sec(f, "wide")) && ptOf("wide") >= 7 && /folded: .* columns/.test(sec(f, "tall")) && ptOf("tall") >= 7, "long flows folded, text " + ptOf("wide") + " / " + ptOf("tall") + " pt");
+  // 줄마다 왼쪽에서 오른쪽으로, 다음 줄은 아래에: 차례대로 보면 x 가 늘거나(같은 줄) y 가 늘어난다(새 줄)
+  const order = (n, k, m) => [...Array(k - 1)].every((_, i) => { const a = at(n, "step " + (i + 1)), b = at(n, "step " + (i + 2)); return Math.abs(a[1 - m] - b[1 - m]) < 2 ? b[m] > a[m] : b[1 - m] > a[1 - m]; });
+  check(order("wide", 9, 0) && order("tall", 12, 1), "folded flows keep the reading order");
+  const zr = /<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="8"/.exec(svg("zone")).slice(1).map(Number), inZ = t => { const [x, y] = at("zone", t); return x > zr[0] && x < zr[0] + zr[2] && y > zr[1] && y < zr[1] + zr[3]; };
+  check(/folded/.test(sec(f, "zone")) && ["in one", "in two", "in three"].every(inZ) && !["first box", "after one", "after two", "after three", "after four"].some(inZ), "a zone is moved as a whole");
+  check(!/folded/.test(sec(f, "short")), "a short flow is not folded");
+  const X = Object.fromEntries(Object.entries(unzipSync(fs.readFileSync(path.join(dir, "f.pptx")))).filter(([k]) => /slides\/slide\d+\.xml$/.test(k)).map(([k, v]) => [k, strFromU8(v)]));
+  const glued = (X["ppt/slides/slide1.xml"].match(/<a:stCxn [^>]*>\s*<a:endCxn /g) || []).length;
+  check(glued === 8, "pptx: every line of the folded flow is glued, row links too (" + glued + " of 8)");
+  const off = await render(inp.slice(0, 2), { outDir: path.join(out, "foldoff"), pptx: null, png: false, layout: "builtin", fold: "off" }), big = await render(inp.slice(0, 2), { outDir: path.join(out, "foldgrow"), pptx: null, png: false, layout: "builtin", size: "grow" });
+  check(!/folded/.test(off.report + big.report) && sz(off, "wide")[0] > 2 * sz(f, "wide")[0], "fold: off and size: grow keep one line");
+  // 선의 양 끝이 상자(사각형 · 마름모 · 둥근 상자) 테두리에서 2px 안에 있는지
+  const gap = n => { const s = svg(n), sh = [...s.matchAll(/<polygon points="([^"]+)" fill="[^"]+" stroke=/g)].map(m => { const p = m[1].split(" ").map(q => q.split(",").map(Number)); return { d: 1, x: p[3][0], y: p[0][1], w: p[1][0] - p[3][0], h: p[2][1] - p[0][1] }; })
+      .concat([...s.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="([\d.]+)" fill="[^"]+" stroke=/g)].map(m => { const [x, y, w, h, r] = m.slice(1).map(Number); return { x, y, w, h, r }; }));
+    const dist = ([x, y], b) => { const dx = Math.abs(x - b.x - b.w / 2), dy = Math.abs(y - b.y - b.h / 2); if (b.d) return Math.abs(dx / (b.w / 2) + dy / (b.h / 2) - 1) * Math.min(b.w, b.h) / 2; const r = Math.min(b.r, b.h / 2), qx = dx - b.w / 2 + r, qy = dy - b.h / 2 + r; return Math.abs(Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r); };
+    return Math.max(...[...s.matchAll(/<path d="M ([^"]+)" fill="none"/g)].flatMap(m => { const p = m[1].split(" L ").map(q => q.split(",").map(Number)); return [p[0], p[p.length - 1]]; }).map(p => Math.min(...sh.map(b => dist(p, b))))); };
+  const gaps = Object.keys(src).map(n => [n, gap(n)]), far = gaps.filter(([, v]) => !(v <= 2)).map(([n, v]) => n + " " + v.toFixed(1) + "px");
+  check(!far.length, "every line end touches its box " + far.join(", "));
+  const [p, y, no] = ["통과\\?", "진행", "멈춤"].map(t => at("yesno", t));
+  check(Math.abs(p[0] - y[0]) < 2 && y[1] > p[1] && Math.abs(p[1] - no[1]) < 4 && no[0] > p[0], "yes/no labels in a Korean flow: yes goes on, no goes to the side");
+  const { makeTestDeck } = await import("./deck.mjs"); const dk = path.join(dir, "deck.pptx"); fs.writeFileSync(dk, makeTestDeck("Arial"));
+  const fd = await render([{ ...inp[0], slide: 2, slot: "flow" }], { outDir: path.join(dir, "d"), png: false, layout: "builtin", deck: dk, pptx: path.join(dir, "deck-out.pptx") });
+  check(/folded: /.test(fd.report) && /deck: 1 of 1/.test(fd.report), "deck: a long flow is folded for the slot"); }
+
 // 4) 한글 글꼴: EXPECT_HANGUL_FONT=1 이면 한글 그림에 글자 빠짐이 없어야 한다(한글 글꼴이 설치된 환경)
 if (process.env.EXPECT_HANGUL_FONT === "1") check(!/glyphs missing/.test(r.report), "Hangul font chosen: " + lines[1]);
 

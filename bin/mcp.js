@@ -19,6 +19,7 @@ const TOOLS = [
       font_file: { type: "string", description: "Path of a font file that is not installed" },
       color: { type: "string", enum: ["rich", "plain"], description: "rich (default) colors boxes by role" },
       splines: { type: "string", enum: ["auto", "ortho", "spline", "polyline"], description: "Line style for graph diagrams (default auto: right-angle for use case / decision, curves for architecture)" },
+      fold: { type: "string", enum: ["auto", "off"], description: "auto (default): a long one-line flow whose text would be under 7 pt is folded into several rows (left to right) or columns (top to bottom); off keeps one line. Built-in layout only; not used with size grow." },
       layout: { type: "string", enum: ["builtin", "plantuml"], description: "Who places the boxes. plantuml: PlantUML installed on this PC lays out every non-sequence diagram (any PlantUML syntax), then it is redrawn as editable shapes; falls back to builtin if PlantUML is missing or fails. Default: env COMBO_LAYOUT, else builtin." },
       deck: { type: "string", description: "Absolute path of an existing .pptx to put the diagrams into (each diagram needs slide and slot; for files use places). Writes a new pptx (pptx, default <deck>-combo.pptx in out_dir); the input deck is not changed. Masters, layouts and other slides are kept as they are." },
       places: { type: "array", description: "With deck and files: where each file goes", items: { type: "object", required: ["name", "slide", "slot"], properties: { name: { type: "string", description: "File name without extension" }, slide: { type: "number" }, slot: { type: "string" } } } },
@@ -36,7 +37,7 @@ async function call(name, a = {}) {
   if (!a.out_dir) return text("out_dir is required.", true);
   const pptx = a.pptx === "" ? null : a.deck && !a.pptx ? null : path.resolve(a.out_dir, a.pptx || "diagrams.pptx");
   for (const i of inputs) { fs.mkdirSync(a.out_dir, { recursive: true }); if (!i.svg) fs.writeFileSync(path.join(a.out_dir, i.name + ".puml"), i.source); else if (!i.path) fs.writeFileSync(path.join(a.out_dir, i.name + ".plantuml.svg"), i.source); }
-  const r = await render(inputs, { outDir: a.out_dir, pptx, header: a.header, size: a.size || "fit", minPt: a.min_pt || 1.0, font: a.font, fontFile: a.font_file, color: a.color || "rich", splines: a.splines || "auto", layout: a.layout, palette: a.palette, deck: a.deck });
+  const r = await render(inputs, { outDir: a.out_dir, pptx, header: a.header, size: a.size || "fit", minPt: a.min_pt || 1.0, font: a.font, fontFile: a.font_file, color: a.color || "rich", splines: a.splines || "auto", fold: a.fold, layout: a.layout, palette: a.palette, deck: a.deck });
   return text(r.report);
 }
 const rl = readline.createInterface({ input: process.stdin });

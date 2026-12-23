@@ -64,7 +64,7 @@ export function render(inputs, opt = {}) {
 }
 
 async function renderOne(inputs, opt = {}) {
-  // inputs: [{name, source}] ; opt: {outDir, pptx, header, size:'fit'|'grow', minPt, font, fontFile, color:'rich'|'plain', png:true, lines:'connector'|'route', layout:'builtin'|'plantuml' (default: env COMBO_LAYOUT or builtin), palette: spec_lock.md | .json (default: env COMBO_PALETTE), deck: 넣을 pptx (inputs 의 slide · slot 자리에 그림을 넣는다)}
+  // inputs: [{name, source}] ; opt: {outDir, pptx, header, size:'fit'|'grow', minPt, font, fontFile, color:'rich'|'plain', png:true, lines:'connector'|'route', fold:'auto'|'off' (긴 한 줄 흐름을 여러 줄로 접기, 내장 배치만), layout:'builtin'|'plantuml' (default: env COMBO_LAYOUT or builtin), palette: spec_lock.md | .json (default: env COMBO_PALETTE), deck: 넣을 pptx (inputs 의 slide · slot 자리에 그림을 넣는다)}
   const o = { size: "fit", minPt: 1.0, color: "rich", png: true, ...opt }, rich = o.color !== "plain";
   // 색표: 옵션 palette → 환경 변수 COMBO_PALETTE. 없으면 기본 색. 호출마다 기본값에서 다시 시작한다
   const palFile = o.palette || process.env.COMBO_PALETTE || "";
@@ -131,7 +131,9 @@ async function renderOne(inputs, opt = {}) {
     }
     const P = isActivity(source) ? parseActivity(source, HANGUL.test(source) ? "예" : "yes") : parse(source);
     const sp = o.splines && o.splines !== "auto" ? o.splines : Object.values(P.parts).some(p => ["usecase", "diamond"].includes(p.kind)) ? "ortho" : "spline";
-    const d = P.seq ? seqDiagram(P, tw, rich) : await graphDiagram(P, sp, tw, rich, { yes: HANGUL.test(source) ? "예" : "yes", lines: o.lines });
+    // 접기는 그림이 들어갈 자리의 모양으로 정한다: 덱에 넣을 때는 그 자리, 아니면 16:9 쪽. 쪽을 키우는 grow 에서는 접지 않는다
+    const spot0 = deck && inp.slide && inp.slot != null && inp.slot !== "" ? findSlot(deck, +inp.slide, inp.slot) : null;
+    const d = P.seq ? seqDiagram(P, tw, rich) : await graphDiagram(P, sp, tw, rich, { yes: HANGUL.test(source) ? "예" : "yes", lines: o.lines, fold: o.size === "grow" ? "off" : o.fold, box: spot0 && spot0.box ? spot0.box.slice(2).map(v => v / 12700) : undefined });
     const svg = d.svg(F.name, tw), svgPath = path.join(o.outDir, name + ".svg");
     fs.writeFileSync(svgPath, svg); files.push(svgPath);
     const sc = Math.min(885 / d.w, 432 / d.h), fill = (d.w * sc) * (d.h * sc) / (885 * 432);
@@ -141,6 +143,7 @@ async function renderOne(inputs, opt = {}) {
     if (fill < FILL_MIN && o.size !== "grow" && !o.deck) warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the diagram is a wide band or tall column, so text gets small. Try 'left to right direction' (or remove it), or split the diagram.");
     if (P.unknown.length) warn.push("ignored lines (unsupported syntax): " + P.unknown.slice(0, 5).map(s => JSON.stringify(s)).join(", ") + (P.unknown.length > 5 ? " ..." : ""));
     report.push("[" + name + "] " + (P.seq ? "sequence" : "graph") + " " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
+    if (d.fold) report.push("  folded: the long flow is drawn in " + d.fold.rows + (d.fold.lr ? " rows, each read left to right" : " columns, each read top to bottom") + "; smallest text " + d.fold.from.toFixed(1) + " -> " + d.fold.to.toFixed(1) + " pt (fold: off keeps one line)");
     for (const w of warn) report.push("  - " + w);
     made.push({ name, title: P.title || name, d, svg, warn });
   }
