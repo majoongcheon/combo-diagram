@@ -28,21 +28,21 @@ function checks(d, tw, scale) {
   // geometry checks on the px drawing; scale = pt per px on the slide
   const out = [], boxes = d.ops.filter(o => ["node", "oval", "diamond", "card"].includes(o.k));
   const sizes = d.ops.filter(o => o.size).map(o => o.size).concat(d.ops.some(o => o.k === "label") ? [] : []);
-  const minPx = Math.min(...d.ops.map(o => o.k === "node" && o.sub ? o.size - 3 : o.size || 99), ...d.ops.filter(o => o.k === "label").map(o => o.size));
+  const minPx = Math.min(...d.ops.map(o => o.k === "node" && o.sub ? o.size - 3 : o.size || 99), ...d.ops.filter(o => o.k === "label").map(o => o.size), ...d.ops.flatMap(o => [...(o.head || []), ...(o.rows || []), ...(o.ends || [])].map(t => t.size)));
   if (minPx * scale < PT_MIN) out.push("small text: smallest text is " + (minPx * scale).toFixed(1) + " pt on the slide (< " + PT_MIN + " pt). Split the diagram, change direction, or use --size grow.");
   for (const b of boxes) {
-    const lines = b.k === "node" ? [[b.title, b.size], [b.sub, b.size - 3]] : b.k === "card" ? [[b.title, b.size]].concat(b.rows.map(r => [r.t, r.size])) : b.lines.map(l => [l, b.size]);
-    const room = b.k === "diamond" ? (b.hex ? b.w - b.h * 0.8 : b.w * 0.62) : b.w - 8;
+    const lines = b.k === "node" ? [[b.title, b.size], [b.sub, b.size - 3]] : b.k === "card" ? (b.head || [{ t: b.title, size: b.size }]).map(l => [l.t, l.size]) : b.lines.map(l => [l, b.size]);
+    const room = b.k === "diamond" ? (b.hex ? b.w - b.h * 0.8 : b.w * 0.62) : b.w - (b.k === "card" ? 2 : 8);  // 칸 줄은 아래에서 PlantUML 이 잰 폭으로 본다: tw 는 굵은 글씨 폭이라 보통 굵기 줄을 넘친다고 잘못 알렸다(v0.8.0)
     for (const [t, sz] of lines) if (t && tw(t, sz) > room) out.push('text overflow: "' + t + '" is wider than its box.');
     if (b.k === "card") { for (const r of b.rows) if (r.x + Math.min(tw(r.t, r.size), r.w || Infinity) > b.w - 2) out.push('text overflow: "' + r.t + '" is wider than its box.'); continue; }
     if (b.tag && (b.w - tw(b.title, b.size)) / 2 < tw(b.tag, 9) + 16) out.push('tag overlap: the "' + b.tag + '" tag touches "' + b.title + '".');
   }
-  const labels = d.ops.filter(o => o.k === "label").map(o => { const w = tw(o.t, o.size) + 4, x = { middle: o.x - w / 2, start: o.x, end: o.x - w }[o.anchor]; return { t: o.t, x, y: o.y - o.size * 0.85, w, h: o.size * 1.1 }; });
+  const labels = d.ops.filter(o => o.k === "label").map(o => { const w = o.w || tw(o.t, o.size) + 4, x = { middle: o.x - w / 2, start: o.x, end: o.x - w }[o.anchor]; return { t: o.t, x, y: o.y - o.size * 0.85, w, h: o.size * 1.1 }; }).concat(d.ops.flatMap(o => o.ends || []));
   const ov = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   for (let i = 0; i < labels.length; i++) {
     for (let j = i + 1; j < labels.length; j++) if (ov(labels[i], labels[j])) out.push('label overlap: "' + labels[i].t + '" and "' + labels[j].t + '".');
     const m = d.imported ? 4 : 2;  // PlantUML 은 갈래 글을 상자 바로 옆에 둔다
-    for (const b of boxes) if (ov(labels[i], { x: b.x + m, y: b.y + m, w: b.w - 2 * m, h: b.h - 2 * m })) out.push('label on a box: "' + labels[i].t + '" covers "' + (b.title || b.lines.join(" ")) + '".');
+    for (const b of boxes) if (ov(labels[i], { x: b.x + m, y: b.y + m, w: b.w - 2 * m, h: b.h - 2 * m })) out.push('label on a box: "' + labels[i].t + '" covers "' + (b.title || (b.lines || []).join(" ")) + '".');
   }
   // 줄바꿈 표시가 글자로 남았는지(상자 · 선 글 · 메모 모두). 2026-12-23: 판정 그림에서 그대로 찍혔는데 보고에 나오지 않았다
   for (const o of d.ops) for (const t of [o.title, o.sub, o.t, o.tab, ...(o.lines || []), ...(o.rows || []).map(r => r.t)]) if (t && t.includes("\\n")) out.push('literal "\\n" left in the text: "' + t + '".');

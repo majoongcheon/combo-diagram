@@ -1,4 +1,7 @@
 // Editable PowerPoint writer (OOXML by hand, zipped with fflate).
+// Each box is one group with the text that belongs to it (DB tag, 1 / N at its line ends), and the whole diagram is one outer group (v0.8.0).
+//   겉 묶음: 통째로 옮기거나 글꼴 · 글자 크기를 한꺼번에 바꾼다. 그룹 해제를 한 번 하면 상자 단위 묶음이 남아, 상자를 끌 때 딸린 글과 붙은 선이 함께 온다.
+//   겉 묶음을 풀지 않고 안을 끌면 PowerPoint 는 단위 묶음이 아니라 도형 하나만 옮긴다(2026-12-23 사용자가 PowerPoint 에서 확인).
 // Lines with .conn become connectors glued to shapes (stCxn/endCxn); text uses theme fonts (+mn-lt/+mn-ea) and normAutofit.
 import { zipSync, strToU8 } from "fflate";
 import { C, NODE_COL, nodeCol, zoneCol, NODE_W, DIAMOND } from "./style.js";
@@ -58,6 +61,14 @@ export function drawDiagram(s, d, ox, oy, sc, tw) {
   const X = v => ox + v * sc, Y = v => oy + v * sc, L = v => v * sc, PT = px => px * sc / 12700;
   const dia = d.rich ? DIAMOND.rich : DIAMOND.plain;
   const back = [], lines = [], conns = [], boxes = [], fronts = [];
+  // 상자와 딸린 글(꼬리표 tag · 선 끝의 관계 수 ends)을 한 묶음으로. 딸린 글이 없으면 도형 하나로 둔다. 선은 묶지 않고 상자에 붙인다
+  const unit = (op, name, draw, tag, always) => boxes.push(() => {
+    const E = op.ends || []; if (!E.length && !tag && !always) return draw();
+    const x0 = Math.min(op.x, ...E.map(e => e.x)), y0 = Math.min(op.y, ...E.map(e => e.y)), x1 = Math.max(op.x + op.w, ...E.map(e => e.x + e.w)), y1 = Math.max(op.y + op.h, ...E.map(e => e.y + e.h));
+    s.group(name, () => { draw(); if (tag) tag();
+      for (const e of E) s.shape({ name: "Cardinality", geom: "rect", x0: X(e.x), y0: Y(e.y), w: L(e.w), h: L(e.h), paras: [{ t: e.t, pt: PT(e.size), bold: true, color: C.INK }], text: { fit: false, nowrap: true } });
+    }, [X(x0), Y(y0), L(x1 - x0), L(y1 - y0)]);
+  });
   for (const op of d.ops) {
     if (op.k === "zone") { const [f, st] = zoneCol(op.tone); back.push(() => s.shape({ name: "Zone", geom: "roundRect", adj: 0.03, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(1) })); }
     else if (op.k === "frame") {
@@ -66,20 +77,20 @@ export function drawDiagram(s, d, ox, oy, sc, tw) {
     } else if (op.k === "node") {
       const [f, st] = nodeCol(op.kind);
       const paras = [{ t: op.title, pt: PT(op.size), bold: op.bold !== false, color: C.INK }].concat(op.sub ? [{ t: op.sub, pt: PT(op.size - 3), color: C.MUTED }] : []);
-      boxes.push(() => s.shape({ id: op.id, name: op.title, geom: "roundRect", adj: 0.12, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(NODE_W[op.kind] || 1.2), paras }));
-      if (op.tag) { const tc = op.kind === "accent" ? C.ACC : C.SOFT, lw = tw(op.tag, 9) + 10;
-        fronts.push(() => s.shape({ name: "Tag", geom: "roundRect", adj: 0.15, x0: X(op.x + 6), y0: Y(op.y + 6), w: L(lw), h: L(14), line: tc, lw: L(0.8), paras: [{ t: op.tag, pt: PT(9), color: tc }], text: { fit: false, nowrap: true } })); }
+      const tc = op.kind === "accent" ? C.ACC : C.SOFT, lw = op.tag ? tw(op.tag, 9) + 10 : 0;
+      unit(op, op.title, () => s.shape({ id: op.id, name: op.title, geom: "roundRect", adj: 0.12, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(NODE_W[op.kind] || 1.2), paras }),
+        op.tag && (() => s.shape({ name: "Tag", geom: "roundRect", adj: 0.15, x0: X(op.x + 6), y0: Y(op.y + 6), w: L(lw), h: L(14), line: tc, lw: L(0.8), paras: [{ t: op.tag, pt: PT(9), color: tc }], text: { fit: false, nowrap: true } })));
     } else if (op.k === "diamond" || op.k === "oval") {
       const [f, st] = op.k === "diamond" ? dia : nodeCol(op.kind);
-      boxes.push(() => s.shape({ id: op.id, name: op.lines.join(" "), geom: op.k === "diamond" ? (op.hex ? "flowChartPreparation" : "diamond") : "roundRect", adj: op.k === "oval" ? 0.5 : null, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(NODE_W[op.kind] || 1.2), paras: op.lines.map(t => ({ t, pt: PT(op.size), bold: op.bold !== false, color: C.INK })) }));
+      unit(op, op.lines.join(" "), () => s.shape({ id: op.id, name: op.lines.join(" "), geom: op.k === "diamond" ? (op.hex ? "flowChartPreparation" : "diamond") : "roundRect", adj: op.k === "oval" ? 0.5 : null, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(NODE_W[op.kind] || 1.2), paras: op.lines.map(t => ({ t, pt: PT(op.size), bold: op.bold !== false, color: C.INK })) }));
     } else if (op.k === "card") {
       const [f, st] = nodeCol(op.kind), h0 = op.seps[0] || op.h;
-      boxes.push(() => s.group(op.title, () => {
+      unit(op, op.title, () => {
         s.shape({ id: op.id, name: op.title, geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(1.2) });
-        s.shape({ name: "Title", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(h0), paras: [{ t: op.title, pt: PT(op.size), bold: true, color: C.INK }], text: { fit: false } });
+        s.shape({ name: "Title", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(h0), paras: op.head ? op.head.map(l => ({ t: l.t, pt: PT(l.size), bold: l.main, color: l.main ? C.INK : C.MUTED })) : [{ t: op.title, pt: PT(op.size), bold: true, color: C.INK }], text: { fit: false } });
         for (const sy of op.seps) s.connector({ S: [X(op.x), Y(op.y + sy)], E: [X(op.x + op.w), Y(op.y + sy)], orient: "h", type: "straight", line: st, lw: L(0.8) });
         for (const r of op.rows) s.shape({ name: "Row", geom: "rect", x0: X(op.x + r.x), y0: Y(op.y + r.y - r.size), w: L(Math.max(10, op.w - r.x - 4)), h: L(r.size * 1.35), paras: [{ t: r.t, pt: PT(r.size), color: C.INK }], text: { align: "start", fit: false, nowrap: true } });
-      }, [X(op.x), Y(op.y), L(op.w), L(op.h)]));
+      }, null, true);
     } else if (op.k === "solid") {
       if (op.ring) boxes.push(() => s.group("End", () => {
         s.shape({ id: op.id, name: "End", geom: "roundRect", adj: 0.5, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: C.WHITE, line: C.INK, lw: L(1.2) });
@@ -96,7 +107,7 @@ export function drawDiagram(s, d, ox, oy, sc, tw) {
       else if (pts.length === 2) lines.push(() => s.connector({ S: pts[0], E: pts[1], orient: "h", type: "straight", ...o }));
       else lines.push(() => s.freeform({ pts, ...o }));
     } else if (op.k === "label") {
-      const ww = tw(op.t, op.size) + 10, lx = { middle: op.x - ww / 2, start: op.x - 4, end: op.x - ww + 4 }[op.anchor];
+      const ww = (op.w || tw(op.t, op.size)) + 10, lx = { middle: op.x - ww / 2, start: op.x - 4, end: op.x - ww + 4 }[op.anchor];
       fronts.push(() => s.shape({ name: "Label", geom: "rect", x0: X(lx), y0: Y(op.y - op.size), w: L(ww), h: L(op.size * 1.35), fill: op.mask ? C.WHITE : null, paras: [{ t: op.t, pt: PT(op.size), bold: op.bold, color: op.color }], text: { align: op.anchor, fit: false, nowrap: true } }));
     }
   }
@@ -131,7 +142,8 @@ export function buildPptx(items, o) {
     const tb = (x0, y0, w, h, t, pt, bold, color, align, major) => s.shape({ name: "TextBox", geom: "rect", x0, y0, w, h, paras: [{ t, pt, bold, color, major }], text: { align, anchor: "t", fit: false } });
     if (o.header) tb(0.5 * IN, 0.22 * IN, (SW - 1.3) * IN, 0.3 * IN, o.header, 11, false, C.MUTED, "start");
     if (title) tb(0.5 * IN, 0.45 * IN, (SW - 1.0) * IN, 0.6 * IN, title, 24, true, C.INK, "start", true);
-    drawDiagram(s, d, 0.5 * IN + (aw - d.w * sc) / 2, 1.2 * IN + (ah - d.h * sc) / 2, sc, o.tw);
+    const ox = 0.5 * IN + (aw - d.w * sc) / 2, oy = 1.2 * IN + (ah - d.h * sc) / 2;
+    s.group("combo: " + (title || "diagram"), () => drawDiagram(s, d, ox, oy, sc, o.tw), [ox, oy, d.w * sc, d.h * sc]);
     tb((SW - 1.13) * IN, (SH - 0.45) * IN, 0.9 * IN, 0.35 * IN, String(i + 1), 11, false, C.MUTED, "end");
     files["ppt/slides/slide" + (i + 1) + ".xml"] = s.xml();
     files["ppt/slides/_rels/slide" + (i + 1) + ".xml.rels"] = rels([["rId1", OD + "slideLayout", "../slideLayouts/slideLayout1.xml"]]);

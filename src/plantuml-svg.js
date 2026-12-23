@@ -72,6 +72,19 @@ function flatten(el, out = []) { for (const k of el.kids) { if (k.tag === "g" ||
 const tip = pts => { const c = [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length]; let best = pts[0]; for (const p of pts) if (dist(p, c) > dist(best, c)) best = p; return { tip: best, base: c }; };
 const axis = pts => pts.every((p, i) => !i || Math.abs(p[0] - pts[i - 1][0]) < 0.6 || Math.abs(p[1] - pts[i - 1][1]) < 0.6);
 
+// 상자 칸 앞의 표시(#PK · *필수 · + - ~): PlantUML 은 작은 도형으로 바꾸고 원래 글자를 data-visibility-modifier 로 남긴다
+const MARK = { PROTECTED: "#", IE: "*", PUBLIC: "+", PRIVATE: "-", PACKAGE: "~" };
+function marksOf(el, out = []) { for (const k of el.kids) { const v = k.a["data-visibility-modifier"]; if (v) { const g = k.kids.map(geo).filter(Boolean)[0], m = MARK[v.split("_")[0]]; if (g && m) out.push({ m, x: g.x, cy: g.y + g.h / 2 }); } else if (k.kids?.length) marksOf(k, out); } return out; }
+// 까마귀발 문법(||--o{)의 끝 모양 → 관계 수. 한 끝에 모인 짧은 선 · 동그라미로 읽는다: 한 점에서 갈라진 선 셋 = 여럿, 동그라미 = 없을 수 있음
+function cardinality(lines, circles) {
+  const same = (p, q) => dist(p, q) < 0.6, ends = lines.flat(), apex = ends.find(p => lines.filter(l => l.some(q => same(p, q))).length >= 3);
+  if (apex) return circles ? "N" : lines.length > 3 ? "1..N" : "N";
+  return circles && lines.length >= 2 ? "0..1" : !circles && lines.length === 3 ? "1" : null;
+}
+const QTY = /^(?:\d+|[*nNmM])(?:\s*\.\.\s*(?:\d+|[*nNmM]))?$/;   // "1" -- "0..*" 로 직접 적은 관계 수
+const rectHit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const pathHit = (pts, r) => pts.slice(1).some((q, i) => { const p = pts[i], k = Math.max(1, Math.ceil(dist(p, q) / 2)); for (let j = 0; j <= k; j++) if (inside([p[0] + (q[0] - p[0]) * j / k, p[1] + (q[1] - p[1]) * j / k], r)) return true; return false; });
+
 export function fromPlantumlSvg(src, tw, rich, opt = {}) {
   const root = tree(src), svg = (function find(e) { if (e.tag === "svg") return e; for (const k of e.kids) { const r = find(k); if (r) return r; } return null; })(root);
   if (!svg) throw new Error("not an SVG file");
@@ -114,8 +127,13 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
     if (main.tag === "polygon" && ptsOf(main).length <= 5 && Math.abs((r.x + r.w / 2) - ptsOf(main)[0][0]) < 1) { d.diamond(id, r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, inner.map(t => t.t), inner[0]?.size || 12, false); continue; }
     if (seps.length) {
       const head = inner.filter(t => t.y <= seps[0] + 1), rows = inner.filter(t => t.y > seps[0] + 1).sort((a, b) => a.y - b.y);
-      const title = head.map(t => t.t).join(" ");
-      d.card(id, r.x, r.y, r.w, r.h, title, rows.map(t => ({ t: t.t, x: t.x - r.x, y: t.y - r.y, size: t.size, w: t.w })), seps.map(y => y - r.y), given(main, kindOf(title)), head[0]?.size || 13);
+      const title = head.map(t => t.t).join(" "), marks = marksOf(g);
+      for (const t of rows) { const k = marks.find(k => Math.abs(k.cy - t.cy) < t.size * 0.6); if (k) { t.t = k.m + " " + t.t; t.w += t.x - k.x; t.x = k.x; } }
+      // 이름 칸: 굵은 글씨가 상자보다 넓으면 조금 줄인다(PlantUML 은 보통 굵기로 상자를 잡는다). 두 줄 이상이면 첫 줄(«…» 제외)만 굵게, 나머지는 작게
+      const fitTo = (t, size) => tw(t, size) <= r.w - 8 ? Math.round(size * 10) / 10 : Math.floor(Math.max(size * 0.8, size * (r.w - 8) / tw(t, size)) * 10) / 10, hs = head[0]?.size || 13, rowsOf = [];
+      for (const t of [...head].sort((a, b) => a.y - b.y || a.x - b.x)) { const l = rowsOf[rowsOf.length - 1]; if (l && Math.abs(l.y - t.y) < 2) l.t += " " + t.t; else rowsOf.push({ t: t.t, y: t.y }); }
+      const mi = Math.max(0, rowsOf.findIndex(l => !l.t.startsWith("«"))), hl = rowsOf.length > 1 ? rowsOf.map((l, i) => ({ t: l.t, y: l.y - r.y, main: i === mi, size: fitTo(l.t, i === mi ? hs : hs * 0.8) })) : null;
+      d.card(id, r.x, r.y, r.w, r.h, title, rows.map(t => ({ t: t.t, x: t.x - r.x, y: t.y - r.y, size: t.size, w: t.w })), seps.map(y => y - r.y), given(main, kindOf(title)), title ? fitTo(title, hs) : hs, hl);
       continue;
     }
     const [t0, ...rest] = inner.sort((a, b) => a.y - b.y || a.x - b.x);
@@ -137,9 +155,19 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
     const kind = /extension|implement/.test(lt) ? "otri" : /composition/.test(lt) ? "diamond" : /aggregation/.test(lt) ? "odiamond" : "tri";
     if (headAt === "a") { [a, b] = [b, a]; pts = [...pts].reverse(); }
     if (kind[0] === "o") note.add("hollow arrowheads (inheritance · aggregation) are drawn filled in PowerPoint");
-    if (els.some(e => e.tag === "ellipse") || els.filter(e => e.tag === "line").length > (route.e.tag === "line" ? 1 : 0) + 0 && route.e.tag === "path") note.add("crow's foot and other end marks are not kept; write the cardinality as a label if it matters");
-    lines.push({ a, b, pts, head: headAt ? kind : null, dash, col: strokeOf(route.e) });
-    for (const t of texts(els)) labels.push(t);
+    // 선 끝의 관계 수: 직접 적은 글("1" -- "N")이 먼저, 없으면 까마귀발 모양에서 읽는다
+    const qa = [null, null], tl = texts(els), at = p => dist(p, pts[0]) <= dist(p, pts[pts.length - 1]) ? 0 : 1, tail = k => k ? pts[pts.length - 1] : pts[0];
+    for (const t of tl) { const k = at([t.cx, t.cy]); if (QTY.test(t.t) && !qa[k] && boxes[k ? b : a] && dist([t.cx, t.cy], tail(k)) < 45) { qa[k] = t.t; t.qty = true; } }
+    if (route.e.tag === "path") for (const k of [0, 1]) {
+      const mine = els.filter(e => (e.tag === "line" || e.tag === "ellipse") && at([geo(e).x + geo(e).w / 2, geo(e).y + geo(e).h / 2]) === k); if (!mine.length) continue;
+      const q = cardinality(mine.filter(e => e.tag === "line").map(ptsOf), mine.filter(e => e.tag === "ellipse").length), R = boxes[k ? b : a];
+      if (!q || !R) { note.add("some line end marks are not kept; write the cardinality as a label if it matters"); continue; }
+      qa[k] = qa[k] || q;
+      // PlantUML 은 모양 자리만큼 선을 짧게 끝낸다 → 상자 테두리까지 잇는다
+      const p = tail(k), n = [Math.max(R.x, Math.min(R.x + R.w, p[0])), Math.max(R.y, Math.min(R.y + R.h, p[1]))]; pts = k ? [...pts, n] : [n, ...pts];
+    }
+    lines.push({ a, b, pts, head: headAt ? kind : null, dash, col: strokeOf(route.e), qty: qa });
+    for (const t of tl) if (!t.qty) labels.push({ ...t, link: true });
   }
 
   // 4) 묶음 밖의 도형(활동 · 마인드맵 등)
@@ -148,6 +176,7 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
   for (const e of rest) {
     if (["rect", "ellipse", "circle", "polygon"].includes(e.tag) || (e.tag === "path" && pathPts(e.a.d || "").closed && !noFill(e))) {
       const r = geo(e); if (!r || r.w < 1 || r.h < 1) continue;
+      if (e.tag === "rect" && r.w >= W - 2 && r.h >= H - 2) continue;   // skinparam backgroundColor 가 만든 배경: 상자가 아니다(전에는 빈 상자로 읽어 검사에서 멈췄다)
       if (e.tag === "polygon" && Math.max(r.w, r.h) <= 14) { heads.push(ptsOf(e)); continue; }
       if (e.tag === "path" && Math.max(r.w, r.h) <= 14) { heads.push(pathPts(e.a.d).pts); continue; }
       if (noFill(e) && e.tag === "rect") { if (r.w > W * 0.5 || r.h > H * 0.5) note.add("frames without fill were skipped"); continue; }
@@ -205,7 +234,7 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
 
   // 그리기: 구역 → 선 → 글
   zones.sort((a, b) => area(b) - area(a)).forEach((z, i) => { d.ops.unshift({ k: "zone", x: z.x, y: z.y, w: z.w, h: z.h, label: "", tone: rich ? i : null }); if (z.label) labels.push({ t: z.label, x: z.x + 8, y: z.y + 16, size: 12, bold: true, anchor: "start" }); });
-  let glued = 0;
+  let glued = 0; const drawn = [];
   // 같은 두 상자를 잇는 선이 둘 이상이면(왕복 등) 붙는 연결선이 겹치므로 PlantUML 경로를 그대로 쓴다
   const pair = L => [L.a, L.b].sort().join("|"), cnt = {}; for (const L of lines) if (L.a && L.b) cnt[pair(L)] = (cnt[pair(L)] || 0) + 1;
   const selfCross = (pts, A, B, S, E) => { for (let i = 0; i + 1 < pts.length; i++) { const [p, q] = [pts[i], pts[i + 1]], k = Math.max(1, Math.ceil(dist(p, q) / 3));
@@ -215,10 +244,21 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
     const others = Object.entries(boxes).filter(([k]) => k !== L.a && k !== L.b).map(([, r]) => r);
     let cn = opt.lines !== "route" && A && B && L.a !== L.b && cnt[pair(L)] === 1 ? connector(A, B, L.pts, axis(L.pts) ? "ortho" : "spline", others) : null;
     if (cn && selfCross(cn.pts, A, B, cn.S, cn.E)) cn = null;
-    if (cn) { d.line(cn.pts, c, { dash: L.dash, width, arrow: !!L.head, head: L.head, conn: { a: L.a, b: L.b, sa: cn.sa, sb: cn.sb, S: cn.S, E: cn.E, orient: cn.orient, type: cn.type, adj: cn.adj } }); glued++; }
-    else { d.line(L.pts, L.flat && !A && !B && !L.head ? C.GRID : c, { dash: L.dash, width, arrow: !!L.head, head: L.head }); if (A || B) d.routes++; }
+    if (cn) { d.line(cn.pts, c, { dash: L.dash, width, arrow: !!L.head, head: L.head, conn: { a: L.a, b: L.b, sa: cn.sa, sb: cn.sb, S: cn.S, E: cn.E, orient: cn.orient, type: cn.type, adj: cn.adj } }); glued++; drawn.push([L, cn.pts]); }
+    else { d.line(L.pts, L.flat && !A && !B && !L.head ? C.GRID : c, { dash: L.dash, width, arrow: !!L.head, head: L.head }); if (A || B) d.routes++; drawn.push([L, L.pts]); }
   }
-  for (const t of labels) d.label(t.anchor === "start" || t.x != null ? t.x : t.cx, t.y, t.t, C.INK, Math.max(8, t.size), "start", false, !!t.bold);
+  // 관계 수를 선 끝 옆, 상자 바로 밖에 둔다. 상자 · 다른 글 · 선과 가장 덜 겹치는 자리를 고르고, 상자에 딸린 글(ends)로 넘겨 상자와 함께 옮겨지게 한다
+  const textBox = t => ({ x: t.x ?? t.cx, y: t.y - t.size, w: t.w || tw(t.t, t.size), h: t.size * 1.3 }), taken2 = labels.map(textBox), QS = 12;
+  for (const [L, pts] of drawn) for (const k of [0, 1]) {
+    const t = L.qty && L.qty[k], id = k ? L.b : L.a, R = boxes[id], op = t && d.ops.find(o => o.id === id); if (!op) continue;
+    const [x, y] = k ? pts[pts.length - 1] : pts[0], w = tw(t, QS) + 4, h = 15, gap = [y - R.y, x - R.x, R.y + R.h - y, R.x + R.w - x].map(Math.abs), sd = gap.indexOf(Math.min(...gap)), c = [];
+    if ((op.ends || []).some(e => e.t === t && dist(e.at, [x, y]) < 1)) continue;   // 같은 점에 모인 같은 수는 한 번만
+    for (const o of [2, 16, 30]) c.push(...(sd % 2 ? [y - h - 1, y + 1].map(v => [sd === 1 ? x - w - o : x + o, v]) : [x + 3, x - w - 3].map(v => [v, sd ? y + o : y - h - o])));
+    const bad = ([cx, cy]) => { const q = { x: cx, y: cy, w, h }, wide = { x: cx - 3, y: cy, w: w + 6, h }; return (cx < 0 || cy < 0 || cx + w > W || cy + h > H ? 10 : 0) + 10 * Object.values(boxes).filter(b => rectHit(q, b)).length + 6 * taken2.filter(b => rectHit(wide, b)).length + 3 * drawn.filter(([, p]) => pathHit(p, q)).length; };
+    const [bx, by] = c.map((p, i) => [bad(p) + i * 0.1, p]).sort((a, b) => a[0] - b[0])[0][1], e = { t, x: bx, y: by, w, h, size: QS, at: [x, y] };
+    (op.ends ||= []).push(e); taken2.push(e);
+  }
+  for (const t of labels) { d.label(t.anchor === "start" || t.x != null ? t.x : t.cx, t.y, t.t, C.INK, Math.max(8, t.size), "start", !!t.link && drawn.some(([, p]) => pathHit(p, textBox(t))), !!t.bold); if (t.w && t.link) d.ops[d.ops.length - 1].w = t.w; }  // 선이 지나는 선 글에는 흰 바탕. 폭은 PlantUML 이 잰 것(보통 굵기)
   const warn = [...note];
   return { d, type: type || "UNKNOWN", warn, glued, boxes: Object.keys(boxes).length };
 }
