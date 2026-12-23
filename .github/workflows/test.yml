@@ -1,5 +1,5 @@
-# 구조에서의 위치: PR · main push 때 GitHub 가 실행한다. test/smoke.mjs(npm test)를 Linux · macOS · Windows 에서 돌린다.
-# macOS 는 컨테이너로 시험할 수 없어서 GitHub 실행기로 확인한다(2026-12-19). 저장하는 것 없음, 비밀값 없음.
+# 구조에서의 위치: PR · main push 때 GitHub 가 실행한다. test/smoke.mjs(npm test)를 Linux · Windows 에서 돌린다.
+# macOS 는 실행기가 부족하면 전체가 실패로 남아 macos.yml 로 나눴다(2026-12-23). 저장하는 것 없음, 비밀값 없음.
 name: test
 on:
   pull_request:
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         node: [20, 22]
     runs-on: ${{ matrix.os }}
     steps:
@@ -30,16 +30,12 @@ jobs:
       - run: npm test
         env:
           EXPECT_LAYOUT: missing
-      # 3) PlantUML(과 Linux 는 한글 글꼴) 설치 뒤 (Linux · macOS)
+      # 3) PlantUML(과 Linux 는 한글 글꼴) 설치 뒤 (Linux)
       - name: install PlantUML and a Korean font (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends default-jre-headless plantuml graphviz fonts-noto-cjk
       # graphviz: 없으면 PlantUML 이 구성 · 클래스 그림 대신 「Cannot find Graphviz」 오류 그림을 낸다(2026-12-23, PR #12)
-      # macOS 는 Apple SD Gothic Neo 가 기본으로 있어 글꼴은 설치하지 않는다
-      - name: install PlantUML (macOS)
-        if: runner.os == 'macOS'
-        run: brew install plantuml
-      - if: runner.os != 'Windows'
+      - if: runner.os == 'Linux'
         run: npm test
         env:
           EXPECT_LAYOUT: plantuml

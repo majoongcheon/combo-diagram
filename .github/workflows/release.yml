@@ -1,4 +1,5 @@
 # 구조에서의 위치: v* 태그를 올리면 GitHub 가 실행한다. .github/scripts/build-bundle.sh 로 zip 을 만들고, zip 만 받아 test/bundle.mjs · test/smoke.mjs 로 시험한 뒤 Release 에 올린다.
+# macOS 는 배포 조건이 아니다(macos.yml 에서 따로 시험). 게시할 때 그 커밋의 macOS 결과를 찾아 Release 설명에 적는다.
 # PR 과 손으로 돌릴 때(workflow_dispatch)는 만들기 · 시험까지만 하고 Release 는 만들지 않는다. 비밀값 없음(GITHUB_TOKEN 만 씀).
 name: release
 on:
@@ -39,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         node: [20, 22]
     runs-on: ${{ matrix.os }}
     defaults:
@@ -53,8 +54,7 @@ jobs:
         with:
           name: release-files
           path: dl
-      # sha256sum: Linux · Windows(Git Bash), shasum: macOS
-      - run: cd dl && if command -v sha256sum >/dev/null; then sha256sum -c SHA256SUMS.txt; else shasum -a 256 -c SHA256SUMS.txt; fi
+      - run: cd dl && sha256sum -c SHA256SUMS.txt
       - if: runner.os != 'Windows'
         run: mkdir app && unzip -q dl/combo-diagram-*.zip -d app
       # Git Bash 에는 unzip 이 없을 수 있어 Windows 사용자처럼 PowerShell 로 푼다
@@ -87,6 +87,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read   # macOS 결과를 찾는다
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -99,5 +100,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
+          # 이 커밋에서 통과한 macOS 실행이 있으면 그 주소를, 없으면 「확인 전」 을 적는다. 찾지 못해도 게시는 멈추지 않는다
+          runs="https://github.com/$GH_REPO/actions/workflows/macos.yml"
+          mac=$(gh run list --workflow macos.yml --commit "$GITHUB_SHA" --status success --limit 1 --json url --jq '.[0].url // ""' || true)
+          if [ -n "$mac" ]; then note="Tested on Linux, Windows and macOS ([macOS run]($mac))."
+          else note="Tested on Linux and Windows. macOS was not confirmed yet when this was published: see the [macOS runs]($runs) / macOS 확인 전"; fi
           if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" dl/* --clobber
-          else gh release create "$TAG" dl/* --verify-tag --title "$TAG" --generate-notes; fi
+          else gh release create "$TAG" dl/* --verify-tag --title "$TAG" --notes "$note" --generate-notes; fi
