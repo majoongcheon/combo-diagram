@@ -1,0 +1,102 @@
+# 구조에서의 위치: v* 태그를 올리면 GitHub 가 실행한다. .github/scripts/build-bundle.sh 로 zip 을 만들고, zip 만 받아 test/bundle.mjs · test/smoke.mjs 로 시험한 뒤 Release 에 올린다.
+# PR 과 손으로 돌릴 때(workflow_dispatch)는 만들기 · 시험까지만 하고 Release 는 만들지 않는다. 비밀값 없음(GITHUB_TOKEN 만 씀).
+name: release
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["bin/**", "src/**", "test/**", "examples/**", "package.json", "package-lock.json", "README*.md", "THIRD_PARTY_NOTICES.md", ".github/workflows/release.yml", ".github/scripts/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --omit=dev
+      # 태그로 돌 때는 그 태그를, 아니면 package.json 의 판 번호를 이름에 쓴다. README 링크는 태그 또는 이 커밋을 가리킨다
+      - name: build zip
+        env:
+          IS_TAG: ${{ github.ref_type == 'tag' }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$IS_TAG" = "true" ]; then tag="$REF_NAME"; ref="$REF_NAME"; else tag="v$(node -p 'require("./package.json").version')"; ref="$GITHUB_SHA"; fi
+          bash .github/scripts/build-bundle.sh "$tag" "$ref" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: dist/
+          if-no-files-found: error
+
+  # 저장소를 받지 않고 zip 만으로 시험한다(npm ci 없음)
+  verify:
+    needs: bundle
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [20, 22]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dl
+      - run: cd dl && shasum -a 256 -c SHA256SUMS.txt
+      - if: runner.os != 'Windows'
+        run: mkdir app && unzip -q dl/combo-diagram-*.zip -d app
+      # Git Bash 에는 unzip 이 없을 수 있어 Windows 사용자처럼 PowerShell 로 푼다
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: Expand-Archive (Get-Item dl/combo-diagram-*.zip).FullName -DestinationPath app
+      - run: cd app && node test/bundle.mjs
+      - run: cd app && node test/smoke.mjs
+
+  attest:
+    if: github.ref_type == 'tag'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dl
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dl/combo-diagram-*.zip
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: attest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dl
+      # 다시 돌렸을 때 이미 있는 Release 면 파일만 바꾼다
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" dl/* --clobber
+          else gh release create "$TAG" dl/* --verify-tag --title "$TAG" --generate-notes; fi

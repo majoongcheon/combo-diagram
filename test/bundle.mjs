@@ -1,5 +1,5 @@
 // 구조에서의 위치: 시험 전용. 배포 zip 을 빈 폴더에 풀어 놓은 곳에서 git · npm ci 없이(Node 만으로)
-// bin/cli.js 와 bin/mcp.js 가 실제로 도는지 본다. release.yml 의 검증 잡(3 OS · Node 20/22)과
+// bin/cli.js 와 bin/mcp.js 가 실제로 도는지 본다. .github/workflows/release.yml 의 verify 작업(3 OS · Node 20/22)과
 // README 의 오프라인 자체 시험이 부른다. zip 에는 bin · src · node_modules · examples/*.puml · test 가 들어 있다.
 import fs from "fs"; import os from "os"; import path from "path"; import { spawn, spawnSync } from "child_process"; import { fileURLToPath } from "url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -13,6 +13,10 @@ const env = { ...process.env, COMBO_LAYOUT: "builtin" };
 for (const p of ["bin/cli.js", "bin/mcp.js", "src/index.js", "src/guide.md", "package.json", "package-lock.json", "node_modules/@hpcc-js/wasm-graphviz/package.json", "node_modules/@resvg/resvg-wasm/package.json", "node_modules/@resvg/resvg-wasm/index_bg.wasm", "node_modules/fflate/package.json"]) check(fs.existsSync(path.join(root, p)), "bundle has " + p);
 const examples = fs.readdirSync(path.join(root, "examples")).filter(f => f.endsWith(".puml")).sort();
 check(examples.length >= 5, "bundle has examples/*.puml: " + examples.length);
+// 함께 넣은 패키지의 라이선스 안내가 실제 판과 맞는지, 이 폴더의 README 상대 링크가 깨지지 않았는지
+const notices = fs.readFileSync(path.join(root, "THIRD_PARTY_NOTICES.md"), "utf8");
+for (const [n, v] of Object.entries(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).dependencies)) check(notices.includes("| " + n + " | " + v + " |") && JSON.parse(fs.readFileSync(path.join(root, "node_modules", n, "package.json"), "utf8")).version === v, "license notice for " + n + " " + v);
+for (const f of ["README.md", "README.ko.md"]) { const bad = [...fs.readFileSync(path.join(root, f), "utf8").matchAll(/\]\((?!https?:|#)([^)#]+)[^)]*\)/g)].map(m => m[1]).filter(p => !fs.existsSync(path.join(root, p))); check(!bad.length, f + " links " + bad.join(", ")); }
 
 // 2) CLI: 예제 3개를 그리고 svg · png · pptx 가 생기는지
 const cliOut = path.join(out, "cli"), pptx = path.join(cliOut, "bundle.pptx");

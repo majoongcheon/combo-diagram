@@ -37,25 +37,41 @@ A general-user review (students, office workers; in Korean) is in [docs/reviews]
 
 Requires [Node.js](https://nodejs.org) 20 or later (Node 18 stops with a clear error). Java, PlantUML and Graphviz are not needed for the default layout; they are only for the optional [PlantUML layout](#plantuml-layout-and-svg-input).
 
+**1) Release zip (recommended)**
+
+Download `combo-diagram-v<version>.zip` from [Releases](https://github.com/majoongcheon/combo-diagram/releases) and extract it to a folder such as `C:\combo-diagram` or `~/combo-diagram`. It is ready to use: the dependencies are inside, so no Git, no `npm ci` and no further download. If the Releases page has no zip yet, use 2).
+
+Check it in the extracted folder (writes the diagrams to `out/`; the last lines list the files and any warnings):
+
+```
+node bin/cli.js examples/usecase_overview.puml examples/seq_order.puml examples/arch.puml --out out --pptx out/test.pptx
+```
+
+`node test/bundle.mjs` runs the CLI and the MCP server once and should end with "all checks passed".
+
+Check the download (optional). `SHA256SUMS.txt` is next to the zip on the Releases page:
+
+```
+Get-FileHash .\combo-diagram-v*.zip          # Windows PowerShell: compare with SHA256SUMS.txt (letter case does not matter)
+shasum -a 256 -c SHA256SUMS.txt              # macOS, Linux
+gh attestation verify <the zip> --repo majoongcheon/combo-diagram    # built by this repository's GitHub Actions
+```
+
+It is a zip, not an `.exe`: an unsigned `.exe` is flagged by Windows SmartScreen and macOS Gatekeeper, and the same zip runs on all three systems with the Node.js you already have.
+
+**2) Git**
+
 ```
 git clone --depth 1 https://github.com/majoongcheon/combo-diagram.git
 cd combo-diagram
 npm ci
 ```
 
-`--depth 1` skips the history (older versions bundled font files). You can also download the ZIP from GitHub and run `npm ci` in the folder.
-
-Check (writes the diagrams to `out/`):
-
-```
-node bin/cli.js examples/usecase_overview.puml examples/seq_order.puml examples/arch.puml --out out --pptx out/test.pptx
-```
-
-The last lines list the files and any warnings.
+`--depth 1` skips the history (older versions bundled font files). You can also download the ZIP from GitHub and run `npm ci` in the folder. Check it with the same command as in 1).
 
 ## Connect to your AI (MCP)
 
-Replace `/path/to/combo-diagram` with the folder you cloned (Windows: `C:/Users/me/combo-diagram`).
+Replace `/path/to/combo-diagram` with the folder you extracted or cloned (Windows: `C:/Users/me/combo-diagram`).
 
 **Claude Code**
 ```

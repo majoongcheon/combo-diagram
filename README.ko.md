@@ -37,25 +37,41 @@ PlantUML 문법으로 내용만 쓰면 배치는 자동으로 하고, **PowerPoi
 
 [Node.js](https://nodejs.org) 20 이상이 필요합니다(18 에서는 알림을 내고 멈춥니다). 기본 배치에는 Java · PlantUML · Graphviz 가 필요 없습니다. 이 셋은 선택 기능인 [PlantUML 배치](#plantuml-배치와-svg-입력)를 쓸 때만 설치합니다.
 
+**1) 배포 zip (권장)**
+
+[Releases](https://github.com/majoongcheon/combo-diagram/releases) 에서 `combo-diagram-v<판 번호>.zip` 을 받아 `C:\combo-diagram` · `~/combo-diagram` 같은 폴더에 풀면 바로 씁니다. 의존성이 들어 있어 Git · `npm ci` · 추가 내려받기가 필요 없습니다. Releases 에 아직 zip 이 없으면 2) 를 씁니다.
+
+푼 폴더에서 확인합니다(`out/` 에 그림을 만들고, 마지막 줄에 만든 파일과 경고가 나옵니다):
+
+```
+node bin/cli.js examples/usecase_overview.puml examples/seq_order.puml examples/arch.puml --out out --pptx out/test.pptx
+```
+
+`node test/bundle.mjs` 는 CLI 와 MCP 서버를 한 번씩 돌려 봅니다. 「all checks passed」로 끝나면 정상입니다.
+
+받은 파일 확인(선택). `SHA256SUMS.txt` 는 Releases 의 zip 옆에 있습니다:
+
+```
+Get-FileHash .\combo-diagram-v*.zip          # Windows PowerShell: SHA256SUMS.txt 와 견줌(대소문자는 상관없음)
+shasum -a 256 -c SHA256SUMS.txt              # macOS · Linux
+gh attestation verify <받은 zip> --repo majoongcheon/combo-diagram    # 이 저장소의 GitHub Actions 가 만든 것인지
+```
+
+`.exe` 가 아니라 zip 인 까닭: 서명하지 않은 `.exe` 는 Windows SmartScreen · macOS Gatekeeper 가 경고하거나 막고, zip 은 이미 있는 Node.js 로 세 운영체제에서 똑같이 돕니다.
+
+**2) Git**
+
 ```
 git clone --depth 1 https://github.com/majoongcheon/combo-diagram.git
 cd combo-diagram
 npm ci
 ```
 
-`--depth 1` 은 이력을 받지 않습니다(옛 판은 글꼴 파일을 담고 있었음). GitHub 에서 ZIP 으로 받아 그 폴더에서 `npm ci` 를 해도 됩니다.
-
-확인(`out/` 에 그림을 만듭니다):
-
-```
-node bin/cli.js examples/usecase_overview.puml examples/seq_order.puml examples/arch.puml --out out --pptx out/test.pptx
-```
-
-마지막 줄에 만든 파일과 경고가 나옵니다.
+`--depth 1` 은 이력을 받지 않습니다(옛 판은 글꼴 파일을 담고 있었음). GitHub 에서 ZIP 으로 받아 그 폴더에서 `npm ci` 를 해도 됩니다. 확인은 1) 과 같은 명령으로 합니다.
 
 ## AI 에 연결 (MCP)
 
-`/path/to/combo-diagram` 은 받은 폴더 경로로 바꿉니다(Windows 예: `C:/Users/me/combo-diagram`).
+`/path/to/combo-diagram` 은 zip 을 풀거나 받은 폴더 경로로 바꿉니다(Windows 예: `C:/Users/me/combo-diagram`).
 
 **Claude Code**
 ```
