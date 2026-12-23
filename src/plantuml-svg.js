@@ -172,7 +172,7 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
     if (!inner.length && free.some(g => g !== f && !g.skip && inside([g.r.x + g.r.w / 2, g.r.y + g.r.h / 2], r) && area(g.r) < area(r))) { zones.push({ ...r, label: "" }); continue; }
     boxes[id] = r; inner.sort((a, b) => a.y - b.y || a.x - b.x);
     if (f.e.tag === "polygon" && ptsOf(f.e).length >= 4 && ptsOf(f.e).length <= 7 && !(Math.abs(ptsOf(f.e)[0][1] - r.y) < 0.6 && Math.abs(ptsOf(f.e)[0][0] - r.x) < 0.6)) { d.diamond(id, r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, inner.map(t => t.t), inner[0]?.size || 11, false); if (ptsOf(f.e).length >= 6) d.ops[d.ops.length - 1].hex = true; }
-    else if (f.e.tag === "ellipse" || f.e.tag === "circle") d.oval(id, r.x, r.y, r.w, r.h, inner.map(t => t.t), inner[0]?.size || 12, "", false);
+    else if (f.e.tag === "ellipse" || f.e.tag === "circle") d.oval(id, r.x, r.y, r.w, r.h, inner.map(t => t.t), inner[0]?.size || 12, given(f.e, ""), false);
     else d.node(id, r.x, r.y, r.w, r.h, inner.map(t => t.t).join(" "), "", "", given(f.e, type === "ACTIVITY" ? "" : kindOf(inner.map(t => t.t).join(" "))), inner[0]?.size || 13, false);
   }
   for (const t of loose) if (!taken.has(t)) labels.push(t);

@@ -127,7 +127,8 @@ check(/palette: cannot read/.test(p.report), "missing palette file reported");
   if (expect === "plantuml") { await render([{ name: "pu", source: src.col }], { outDir: dir, pptx: null, png: false, layout });
     check(fill("pu", "model white") === "#FFFFFF" && fill("pu", "gray") === "#ECEEF1" && fill("pu", "red") === "#F9ECE7" && fill("pu", "model none") === "#F0EBFA" && fill("pu", "uc gray") === "#ECEEF1", "PlantUML layout: same fill colors");
     await render([{ name: "note", source: "@startuml\nclass Order\nnote right of Order : memo\n@enduml" }], { outDir: dir, pptx: null, png: false, layout });
-    check(fill("note", "memo") === "#ECEEF1", "PlantUML layout: note keeps gray " + fill("note", "memo")); } }
+    // 1.2020 판은 메모를 상자가 아닌 선으로 읽는다 → 글이 있고 초록(#FEFFDD 를 준 색으로 잘못 본 것)이 아닌지만 본다
+    check(svg("note").includes(">memo</text>") && fill("note", "memo") !== "#E7F4EC", "PlantUML layout: note is not tinted green " + fill("note", "memo")); } }
 
 // 4) 한글 글꼴: EXPECT_HANGUL_FONT=1 이면 한글 그림에 글자 빠짐이 없어야 한다(한글 글꼴이 설치된 환경)
 if (process.env.EXPECT_HANGUL_FONT === "1") check(!/glyphs missing/.test(r.report), "Hangul font chosen: " + lines[1]);
