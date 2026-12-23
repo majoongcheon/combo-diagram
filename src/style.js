@@ -12,7 +12,7 @@ export function applyPalette(roles = {}) {
   // 받은 역할만 덮어쓰고 나머지는 기본값. 다른 파일은 C · NODE_COL 등을 그릴 때 읽으므로 객체를 바꾸지 않고 내용만 바꾼다
   const r = { ...ROLE_DEFAULTS, ...roles };
   Object.assign(C, { INK: r.ink, MUTED: r.muted, SOFT: r.soft, ACC: r.accent, LINK: r.link, ACC_T: r.accent_fill, EXT_T: r.ext_fill, ZONE_F: r.zone_fill, ZONE_S: r.zone_line, WHITE: "#FFFFFF", GRID: r.grid });
-  Object.assign(NODE_COL, { accent: [C.ACC_T, C.ACC], ext: [C.EXT_T, C.SOFT], user: [r.user_fill, r.user_line], svc: [C.WHITE, C.INK], store: [r.store_fill, r.store_line], ai: [r.ai_fill, r.ai_line] });
+  Object.assign(NODE_COL, { accent: [C.ACC_T, C.ACC], ext: [C.EXT_T, C.SOFT], user: [r.user_fill, r.user_line], blue: [r.user_fill, r.user_line], svc: [C.WHITE, C.INK], store: [r.store_fill, r.store_line], ai: [r.ai_fill, r.ai_line] });
   ZONE_TONES.splice(0, ZONE_TONES.length, ...[1, 2, 3, 4].map(i => [r["zone" + i + "_fill"], r["zone" + i + "_line"]]));
   Object.assign(DIAMOND, { plain: [C.WHITE, C.INK], rich: [r.decision_fill, r.decision_line] });
 }
@@ -25,12 +25,29 @@ const NONHUMAN = /api|타이머|시각|서비스|정보|\bai\b|mcp|서버|시스
 const STORE = /\bdb\b|database|버킷|bucket|저장|storage|\bstore\b|\bs3\b|mariadb|mysql|postgres|redis|sqlite|mongo|기록|이력|\blogs?\b|history|archive|cache|warehouse|jsonl|파일|\bfiles?\b|\btable\b|ledger/i;
 const AI = /모델|model|\bai\b|onnx|llm|학습|\bml\b|training|inference|predict|neural|gpt|claude/i;
 export const isHuman = p => !NONHUMAN.test((p.name || "") + " " + (p.sub || ""));
+// .puml 에서 준 채움색 → 상자 종류. 색을 준 것은 모두 강조로 그리던 것을 고침(2026-12-23): 흰색 = 흰 상자, 회색 = 회색, 붉은 · 노란 계열 = 강조, 파랑 · 초록 · 보라 = 그 색 상자
+// 단색 판(plain)은 강조와 회색만 구분한다. 색이 없으면 ""(이름 낱말로 고름)
+export function fillKind(col, rich = true) {
+  if (!col) return "";
+  let h = String(col).toLowerCase().replace(/^#/, ""), k;
+  if (/^[0-9a-f]{3}$/.test(h)) h = [...h].map(c => c + c).join("");
+  if (/^[0-9a-f]{8}$/.test(h)) h = h.slice(0, 6);  // #RRGGBBAA: 투명도는 버리고 색만 본다
+  if (/^[0-9a-f]{6}$/.test(h)) {
+    const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)), hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+    if (hi - lo <= 8) k = lo >= 250 ? "svc" : "ext";
+    else if (r >= g && r > b) k = "accent";
+    else if (g >= b) k = "store";
+    else k = r > g ? "ai" : "blue";
+  } else k = /white|snow/.test(h) ? "svc" : /gr[ae]y|silver|^black$/.test(h) ? "ext" : /blue|navy|cyan|aqua/.test(h) ? "blue" : /green|lime|olive|teal/.test(h) ? "store" : /purple|violet|indigo/.test(h) ? "ai" : "accent";
+  return rich || k === "accent" || k === "ext" ? k : "";
+}
 export function roleKind(p, rich) {
   // 색 보강: 사람=파랑 · 외부=회색, 강조=주황, 저장소=초록, 모델 · AI=보라, 나머지 시스템=흰색
   const k = p.kind || "";
   if (k === "actor") return rich && isHuman(p) ? "user" : "ext";
-  if (p.accent) return "accent";
-  if (!rich) return "";
+  const f = fillKind(p.col, rich);
+  if (f) return f;
+  if (!rich || k === "action" || k === "start") return "";
   if (["database", "collections", "queue"].includes(k)) return "store";
   const t = ((p.name || "") + " " + (p.sub || "")).toLowerCase();
   if (AI.test(t)) return "ai";

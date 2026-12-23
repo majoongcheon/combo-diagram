@@ -44,6 +44,8 @@ function checks(d, tw, scale) {
     const m = d.imported ? 4 : 2;  // PlantUML 은 갈래 글을 상자 바로 옆에 둔다
     for (const b of boxes) if (ov(labels[i], { x: b.x + m, y: b.y + m, w: b.w - 2 * m, h: b.h - 2 * m })) out.push('label on a box: "' + labels[i].t + '" covers "' + (b.title || b.lines.join(" ")) + '".');
   }
+  // 줄바꿈 표시가 글자로 남았는지(상자 · 선 글 · 메모 모두). 2026-12-23: 판정 그림에서 그대로 찍혔는데 보고에 나오지 않았다
+  for (const o of d.ops) for (const t of [o.title, o.sub, o.t, o.tab, ...(o.lines || []), ...(o.rows || []).map(r => r.t)]) if (t && t.includes("\\n")) out.push('literal "\\n" left in the text: "' + t + '".');
   if (d.routes) out.push(d.routes + (d.imported ? " line(s) kept as PlantUML paths (round trips, loops, or a glued connector would cross a box)" : " line(s) kept as free paths (a glued connector would cross another box)") + "; they will not follow boxes you move in PowerPoint.");
   return [...new Set(out)];
 }
