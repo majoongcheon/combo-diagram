@@ -21,6 +21,7 @@
     "bin/",
     "src/",
     "README.md",
+    "README.ko.md",
     "LICENSE"
   ],
   "repository": {
