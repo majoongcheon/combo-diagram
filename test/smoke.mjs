@@ -179,6 +179,33 @@ check(/palette: cannot read/.test(p.report), "missing palette file reported");
   const fd = await render([{ ...inp[0], slide: 2, slot: "flow" }], { outDir: path.join(dir, "d"), png: false, layout: "builtin", deck: dk, pptx: path.join(dir, "deck-out.pptx") });
   check(/folded: /.test(fd.report) && /deck: 1 of 1/.test(fd.report), "deck: a long flow is folded for the slot"); }
 
+// 3-4) pptx 묶음 · ERD 표시 (v0.8.0). test/erd.svg 는 PlantUML 1.2026.10 이 그린 시험용 ERD 다. 기대값은 원문에서 손으로 적었다:
+//   stop ||--o{ arrival / stop |o--|{ a / a }|--|| b / b }o..o| arrival / stop "1" -- "N" K
+{ const { unzipSync, strFromU8 } = await import("fflate");
+  const dir = path.join(out, "erd"), er = await render([{ name: "erd", source: fs.readFileSync(path.join(root, "test", "erd.svg"), "utf8") }, { name: "db", source: '@startuml\ndatabase "Orders" as DB\nrectangle "API" as A\nA --> DB : save\n@enduml' }], { outDir: dir, pptx: path.join(dir, "e.pptx"), png: false, layout: "builtin" });
+  const Z = unzipSync(fs.readFileSync(path.join(dir, "e.pptx"))), page = n => strFromU8(Z["ppt/slides/slide" + n + ".xml"]), svg = fs.readFileSync(path.join(dir, "erd.svg"), "utf8");
+  // 묶음 나무: { name, kids(바로 안의 묶음), names(바로 안의 도형 이름), texts(바로 안의 글) }
+  const groups = xml => { const rootG = { name: "", kids: [], names: [], texts: [] }, st = [rootG]; let named = false;
+    for (const m of xml.matchAll(/<p:grpSp>|<\/p:grpSp>|<p:cNvPr id="\d+" name="([^"]*)"|<a:t>([^<]*)<\/a:t>/g)) { const g = st[st.length - 1];
+      if (m[0] === "<p:grpSp>") { const k = { name: null, kids: [], names: [], texts: [] }; g.kids.push(k); st.push(k); } else if (m[0] === "</p:grpSp>") st.pop();
+      else if (m[1] != null) { if (g.name === null) g.name = m[1]; else g.names.push(m[1]); } else g.texts.push(m[2]); } return rootG; };
+  const g1 = groups(page(1)), g2 = groups(page(2)), all = g1.kids[0] || { kids: [], names: [] };
+  check(g1.kids.length === 1 && g2.kids.length === 1 && /^combo: /.test(all.name) && all.kids.length === 5 && all.names.filter(n => /^Connector/.test(n)).length >= 4, "pptx: one outer group, one unit group per table, lines outside the units (" + all.kids.length + " units)");
+  const want = { "정류장 stop": "0..1,1,1", "도착 기록 arrival": "0..1,N", a: "1..N,1..N", b: "1,N", "«service» K": "N" };
+  const got = Object.fromEntries(all.kids.map(k => [k.name, k.texts.slice(k.texts.length - k.names.filter(n => n === "Cardinality").length).sort().join()]));
+  const bad = Object.keys(want).filter(k => got[k] !== want[k]).map(k => k + ": " + got[k] + " (want " + want[k] + ")");
+  check(!bad.length, "crow's feet and written quantities become 1 / N / 0..1 / 1..N in the unit of their table " + bad.join("; "));
+  check(["# stop_id : TEXT", "* name : TEXT", "# arrival_id", "→ stop_id", "+ pub", "- pri", "# pro", "~ pack"].every(t => svg.includes(">" + t + "</text>")), "key and visibility marks are kept");
+  check(/font-size="14" [^>]*font-weight="700"[^>]*>정류장</.test(svg) && /font-size="11\.2" [^>]*>stop</.test(svg) && !svg.includes("정류장 stop"), "two-line table name: bold first line, small second line");
+  check(!/text overflow|label overlap|end marks/.test(er.report), "no false overflow or overlap warnings");
+  const ids = new Set([...page(1).matchAll(/<p:sp><p:nvSpPr><p:cNvPr id="(\d+)"/g)].map(m => m[1])), refs = [...page(1).matchAll(/<a:(?:stCxn|endCxn) id="(\d+)"/g)].map(m => m[1]);
+  check(refs.length >= 8 && refs.every(i => ids.has(i)), "lines stay glued to shapes inside the units (" + refs.length + " ends)");
+  // 배경색을 준 그림(그림 크기의 사각형)도 멈추지 않고, 배경을 상자로 세지 않는다
+  let be = "", br = null; try { br = await render([{ name: "bg", source: fs.readFileSync(path.join(root, "test", "erd.svg"), "utf8").replace("<defs/>", '<defs/><rect x="0" y="0" width="239" height="696" fill="#FAFAFA"/>') }], { outDir: dir, pptx: null, png: false, layout: "builtin" }); } catch (e) { be = e.message; }
+  check(!be && / 5 box\(es\)/.test(br.report), "an SVG with a background color is read " + be);
+  const db = g2.kids[0]?.kids.find(k => k.name === "Orders");
+  check(db && db.names.includes("Tag") && db.texts.join() === "Orders,DB", "the DB tag is in the unit of its box"); }
+
 // 4) 한글 글꼴: EXPECT_HANGUL_FONT=1 이면 한글 그림에 글자 빠짐이 없어야 한다(한글 글꼴이 설치된 환경)
 if (process.env.EXPECT_HANGUL_FONT === "1") check(!/glyphs missing/.test(r.report), "Hangul font chosen: " + lines[1]);
 

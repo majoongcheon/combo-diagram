@@ -26,7 +26,7 @@ export class D {
   diamond(id, cx, cy, w, h, lines, size = 13, bold = true) { this.ops.push({ k: "diamond", id, x: cx - w / 2, y: cy - h / 2, w, h, lines, size, bold }); }
   oval(id, x, y, w, h, lines, size = 13, kind = "", bold = true) { this.ops.push({ k: "oval", id, x, y, w, h, lines, size, kind, bold }); }
   // PlantUML SVG 가져오기용: 칸 나뉜 상자(class · ERD), 검은 점 · 막대(시작 · 끝 · fork), 채운 작은 다각형(선 중간 화살촉)
-  card(id, x, y, w, h, title, rows, seps, kind = "", size = 13) { this.ops.push({ k: "card", id, x, y, w, h, title, rows, seps, kind, size }); }
+  card(id, x, y, w, h, title, rows, seps, kind = "", size = 13, head = null) { this.ops.push({ k: "card", id, x, y, w, h, title, rows, seps, kind, size, head }); }
   solid(id, x, y, w, h, shape = "oval", ring = false) { this.ops.push({ k: "solid", id, x, y, w, h, shape, ring }); }
   poly(pts, color = C.MUTED) { this.ops.push({ k: "poly", pts, color }); }
   line(pts, color = C.MUTED, o = {}) { this.ops.push({ k: "line", pts, color, dash: !!o.dash, arrow: o.arrow !== false, head: o.head || null, width: o.width || 1.3, conn: o.conn || null }); }
@@ -59,14 +59,15 @@ export class D {
         const p = op.conn ? connPoints(op.conn.S, op.conn.E, op.conn.orient, op.conn.type, 12, op.conn.adj) : op.pts, d = "M " + p.map(q => q.map(f2).join(",")).join(" L ");
         o.push('<path d="' + d + '" fill="none" stroke="' + op.color + '" stroke-width="' + op.width + '"' + (op.dash ? ' stroke-dasharray="5,4"' : "") + (op.arrow ? ' marker-end="url(#' + (op.head && op.head !== "tri" ? op.head : "a" + op.color.slice(1)) + ')"' : "") + "/>");
       } else if (op.k === "label") {
-        const ww = tw(op.t, op.size) + 8, lx = { middle: op.x - ww / 2, start: op.x - 4, end: op.x - ww + 4 }[op.anchor];
+        const ww = (op.w || tw(op.t, op.size)) + 8, lx = { middle: op.x - ww / 2, start: op.x - 4, end: op.x - ww + 4 }[op.anchor];
         if (op.mask) o.push('<rect x="' + f2(lx) + '" y="' + f2(op.y - op.size) + '" width="' + f2(ww) + '" height="' + f2(op.size * 1.35) + '" fill="' + C.WHITE + '"/>');
         o.push(T(op.x, op.y, op.t, op.color, op.size, (op.bold ? 'font-weight="700" ' : "") + 'text-anchor="' + op.anchor + '"'));
       } else if (op.k === "card") {
         const [fill, st] = nodeCol(op.kind);
         o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="4" fill="' + fill + '" stroke="' + st + '" stroke-width="1.2"/>');
         for (const sy of op.seps) o.push('<line x1="' + f2(x) + '" y1="' + f2(y + sy) + '" x2="' + f2(x + w) + '" y2="' + f2(y + sy) + '" stroke="' + st + '" stroke-width="0.8"/>');
-        o.push(T(x + w / 2, y + (op.seps[0] || h) / 2 + op.size * 0.35, op.title, C.INK, op.size, 'font-weight="700" text-anchor="middle"'));
+        if (op.head) for (const l of op.head) o.push(T(x + w / 2, y + l.y, l.t, l.main ? C.INK : C.MUTED, l.size, (l.main ? 'font-weight="700" ' : "") + 'text-anchor="middle"'));
+        else o.push(T(x + w / 2, y + (op.seps[0] || h) / 2 + op.size * 0.35, op.title, C.INK, op.size, 'font-weight="700" text-anchor="middle"'));
         for (const r of op.rows) o.push(T(x + r.x, y + r.y, r.t, C.INK, r.size));
       } else if (op.k === "solid") {
         if (op.shape === "rect") o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="2" fill="' + C.INK + '"/>');
@@ -81,6 +82,8 @@ export class D {
         o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="4" fill="' + C.EXT_T + '" stroke="' + C.SOFT + '" stroke-width="0.8"/>' + T(x + w / 2, y + h / 2 + 4, op.t, C.INK, 12, 'text-anchor="middle"'));
       }
     }
+    // 선 끝의 관계 수(1 · N · 0..1): 상자에 딸린 글이라 상자 op 에 담겨 온다(plantuml-svg.js)
+    for (const op of this.ops) for (const e of op.ends || []) o.push(T(e.x + e.w / 2, e.y + e.h / 2 + e.size * 0.35, e.t, C.INK, e.size, 'font-weight="700" text-anchor="middle"'));
     o.push("</svg>"); return o.join("\n");
   }
 }

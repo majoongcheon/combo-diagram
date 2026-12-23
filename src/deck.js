@@ -1,7 +1,7 @@
 // 구조에서의 위치: index.js 가 부른다(옵션 deck). 이미 있는 pptx 를 열어 쪽의 「그림 자리」를 찾고, 그 자리 크기에 맞춰 combo 도형을 그려 넣는다(2026-12-19).
 // 다른 부분(마스터 · 레이아웃 · 테마 · 다른 쪽)은 바이트 그대로 둔다. 바뀌는 파일은 그림을 넣은 쪽 xml 뿐이다.
 // 그림 자리 찾기(앞에서부터): 이름이 같음 → 「diagram:<자리>」 → 「<자리>-slot …」(slide-master structured 내보내기) → 숫자면 자리표시자 idx.
-//   쪽에 없으면 그 쪽 레이아웃의 같은 이름 자리표시자 크기를 쓴다. 자리 도형은 지우고(숨김이면 둔다) 그 자리에 묶음(grpSp)을 넣는다.
+//   쪽에 없으면 그 쪽 레이아웃의 같은 이름 자리표시자 크기를 쓴다. 자리 도형은 지우고(숨김이면 둔다) 그 자리에 묶음(grpSp)을 넣는다. 묶음 안에는 상자마다 단위 묶음이 있다(pptx.js).
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import path from "path";
 import { Slide, drawDiagram } from "./pptx.js";
@@ -77,10 +77,11 @@ export function textSizes(d) {
   const out = [];
   for (const op of d.ops) {
     if (op.k === "node") { out.push(op.size); if (op.sub) out.push(op.size - 3); if (op.tag) out.push(9); }
-    else if (op.k === "card") { out.push(op.size, ...op.rows.map(r => r.size)); }
+    else if (op.k === "card") { out.push(...(op.head ? op.head.map(l => l.size) : [op.size]), ...op.rows.map(r => r.size)); }
     else if (op.k === "frame") out.push(11);
     else if (op.k === "bar") out.push(12);
     else if (op.size > 0) out.push(op.size);
+    for (const e of op.ends || []) out.push(e.size);
   }
   return out.filter(v => v > 0);
 }

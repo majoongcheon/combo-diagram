@@ -168,7 +168,7 @@ JSON example: `{ "ink": "#00143A", "link": "#1457A8", "accent": "#C2410C", "user
 
 ## Put diagrams into your deck
 
-*Since v0.6.0.* Give an existing pptx and say which slide and which shape each diagram goes to. The diagram is laid out for that shape's size (not shrunk afterwards) and put there as one group of editable shapes; connectors stay glued to the boxes. A new pptx is written; the input deck is not changed, and its masters, layouts, theme and other slides stay byte-identical.
+*Since v0.6.0.* Give an existing pptx and say which slide and which shape each diagram goes to. The diagram is laid out for that shape's size (not shrunk afterwards) and put there as one group of editable shapes (see "Editing in PowerPoint" below for how it is built); connectors stay glued to the boxes. A new pptx is written; the input deck is not changed, and its masters, layouts, theme and other slides stay byte-identical.
 
 | Setting | Where |
 |---|---|
@@ -188,6 +188,13 @@ A placeholder with no size on the slide takes the size from its layout, then fro
 - In deck mode the 16:9 slide checks (low fill, small text on the stand-alone slide) are skipped.
 - If the deck cannot be opened or the output is the input deck (also in another letter case on Windows and macOS), nothing is written and the report ends with the fix line, not "All checks passed".
 - Colors: give `palette` ([above](#colors-from-your-deck)) so the diagram uses the deck colors.
+
+### Editing in PowerPoint
+
+*Since v0.8.0.* Each diagram is one outer group, and inside it every box is a unit group (the box, its rows, its `DB` tag and the cardinalities on its side). A box with no such texts is a single shape.
+- Select the outer group to move the whole diagram or change the font and text size at once.
+- To move a box, **ungroup once** first. Then a dragged box takes its texts and glued lines along. If you drag inside the outer group without ungrouping, only a single shape moves.
+- Text in the middle of a line and zone names are separate texts, so they do not follow.
 
 ## PlantUML layout and SVG input
 
@@ -232,6 +239,10 @@ The same for .puml and SVG input:
 - The PlantUML SVG is kept as `<name>.plantuml.svg` next to the output. `title` becomes the slide title, not part of the picture. Colors given in the .puml (`#FBEAE5`, `<<#EEEEEE>>`) map to combo's styles.
 - Nothing is sent outside the PC (PlantUML runs locally; online servers are not used).
 
+### ERD
+
+*Since v0.8.0.* With `entity "Bus stop\nstop" as stop { … }` the first line is drawn large and the second small. Marks before a field (`#`, `*`) and text such as `→ stop_id` are kept. Crow's feet in `stop ||--o{ arrival` become text at the line ends: `||` = 1, `|o` = 0..1, `o{` = N, `|{` = 1..N. Quantities written as `"1" -- "N"` are used as they are.
+
 ### Use an exported SVG
 
 ```
@@ -240,7 +251,7 @@ node bin/cli.js a.svg --out DIR --pptx slides.pptx          # combo-diagram → 
 ```
 MCP: `render_diagram` with `files: ["/abs/a.svg"]` or `diagrams: [{name, svg: "<svg…"}]`.
 
-The report lists `approximation:` lines — hollow arrowheads (inheritance, aggregation) are filled in PowerPoint, ERD crow's-foot ends are not kept, and lines that make a round trip or loop keep the PlantUML path instead of a glued connector. Low fill means PlantUML made a tall or wide layout: add `left to right direction` (or remove it) and export again.
+The report lists `approximation:` lines — hollow arrowheads (inheritance, aggregation) are filled in PowerPoint, and lines that make a round trip or loop keep the PlantUML path instead of a glued connector. Low fill means PlantUML made a tall or wide layout: add `left to right direction` (or remove it) and export again.
 
 ### Install PlantUML
 
@@ -282,6 +293,7 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 Every pull request runs `npm test` on Linux and Windows with Node 20 and 22 (`.github/workflows/test.yml`) and on macOS with Node 22 (`.github/workflows/macos.yml`). GitHub sometimes runs short of macOS runners, so a release does not wait for macOS; its notes say whether macOS was confirmed when it was published.
 
+- **v0.8.0** (2026-12-23): pptx diagrams are one outer group holding one unit group per box, and ERDs keep cardinalities, key marks and two-line names. Cardinalities checked against the source of a test ERD, and real diagrams compared with v0.7.0. A generated pptx (three ERDs, one architecture diagram) was opened in PowerPoint: after ungrouping once, a dragged box took its texts and lines along.
 - **v0.7.0** (2026-12-23): folds long flows, and fixes decision arrows that started away from the diamond and `yes` branches drawn to the side in Korean diagrams. 106 real diagrams compared with v0.6.1: only folded diagrams and corrected line ends differ. Not opened in PowerPoint itself.
 - **v0.6.1** (2026-12-23): "\n" in decision flows, use cases and labels is no longer printed as characters or dropped, and a fill color given in the .puml is honored (red / orange / yellow = accent, white, gray, blue, green and purple = that color) in both layouts. 81 real diagrams were compared with v0.6.0: only those using "\n" or such colors changed. Also run after installing Java, PlantUML and Graphviz as above on clean Linux containers.
 - **v0.6.0** deck insert: a new 2-slide test deck (a structured slide with a layout placeholder and a flat slide with a `diagram:flow` shape). Only the two slide xml files change; masters, layouts and theme are byte-identical; every connector points at a shape on its slide; no duplicate ids; the group stays inside the slot; the input deck is not overwritten. Also put into a slide-master structured export (slot `primary-exhibit`) and rendered with IeumOffice. Output without `deck` is identical to v0.5.0 inside the pptx (zip time stamps differ).
