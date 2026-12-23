@@ -31,13 +31,14 @@ export function fillKind(col, rich = true) {
   if (!col) return "";
   let h = String(col).toLowerCase().replace(/^#/, ""), k;
   if (/^[0-9a-f]{3}$/.test(h)) h = [...h].map(c => c + c).join("");
+  if (/^[0-9a-f]{8}$/.test(h)) h = h.slice(0, 6);  // #RRGGBBAA: 투명도는 버리고 색만 본다
   if (/^[0-9a-f]{6}$/.test(h)) {
     const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)), hi = Math.max(r, g, b), lo = Math.min(r, g, b);
     if (hi - lo <= 8) k = lo >= 250 ? "svc" : "ext";
     else if (r >= g && r > b) k = "accent";
     else if (g >= b) k = "store";
     else k = r > g ? "ai" : "blue";
-  } else k = /white|snow/.test(h) ? "svc" : /gr[ae]y|silver/.test(h) ? "ext" : /blue|navy|cyan|aqua/.test(h) ? "blue" : /green|lime|olive/.test(h) ? "store" : /purple|violet|indigo/.test(h) ? "ai" : "accent";
+  } else k = /white|snow/.test(h) ? "svc" : /gr[ae]y|silver|^black$/.test(h) ? "ext" : /blue|navy|cyan|aqua/.test(h) ? "blue" : /green|lime|olive|teal/.test(h) ? "store" : /purple|violet|indigo/.test(h) ? "ai" : "accent";
   return rich || k === "accent" || k === "ext" ? k : "";
 }
 export function roleKind(p, rich) {

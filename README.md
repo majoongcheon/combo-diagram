@@ -243,7 +243,7 @@ PlantUML 이 관계(연결 · 묶음 · 반복)를 더 잘 배치하므로, 설�
   순서 그림은 내장 배치를 씁니다(모양이 같고 글자 간격을 맞춰 둠). 나머지는 모두 PlantUML 로 보내 PlantUML 문법을 다 쓸 수 있습니다.
 - PlantUML is found by `PLANTUML_JAR` → `PLANTUML_HOME/plantuml.jar` → `%LOCALAPPDATA%/Programs/PlantUML/plantuml.jar` → `/usr/share/plantuml/plantuml.jar`, `/usr/share/java/plantuml.jar` (Linux packages) → `/opt/homebrew` or `/usr/local` `opt/plantuml/libexec/plantuml.jar` (macOS Homebrew); Java by `JAVA` → `jre/` next to the jar → `JAVA_HOME` → `java` on PATH; then a `plantuml` command on PATH (old versions that exit non-zero on `-version`, such as Debian's 1.2020, are accepted). Graphviz: `GRAPHVIZ_DOT` (Windows default path is tried).
   PlantUML · Java · Graphviz 를 위 순서로 찾습니다.
-- If PlantUML is missing or reports an error, the built-in layout is used and the report says why (with the PlantUML error line). The first report line shows the version and which layout ran (`combo-diagram 0.6.0 · layout: plantuml`).
+- If PlantUML is missing or reports an error, the built-in layout is used and the report says why (with the PlantUML error line). The first report line shows the version and which layout ran (`combo-diagram <version> · layout: plantuml`).
   PlantUML 이 없거나 오류를 내면 내장 배치로 그리고 보고에 까닭(오류 줄 번호)을 적습니다. 보고 첫 줄에 판 번호와 어떤 배치를 썼는지 나옵니다.
 - The PlantUML SVG is kept as `<name>.plantuml.svg` next to the output. `title` becomes the slide title, not part of the picture. Colors given in the .puml (`#FBEAE5`, `<<#EEEEEE>>`) map to combo's accent / gray styles.
   PlantUML SVG 는 `<이름>.plantuml.svg` 로 남깁니다. `title` 은 그림이 아니라 슬라이드 제목이 됩니다. .puml 에 준 색은 combo 의 강조 · 회색 스타일로 옮깁니다.

@@ -82,15 +82,17 @@ export function seqDiagram(P, tw, rich) {
   return d;
 }
 
+// 「\n」 으로 나눈 줄에서 빈 줄을 뺀다. 모두 비면 빈 줄 하나를 남긴다: 줄이 0개면 상자 너비가 -Infinity 가 되어 그 호출의 그리기가 멈춘다(2026-12-23, #12)
+const textLines = t => { const ls = t.split("\n").map(s => s.trim()).filter(Boolean); return ls.length ? ls : [""]; };
 export function twoLines(t, tw) {
-  if (t.includes("\n")) return t.split("\n").map(s => s.trim()).filter(Boolean);  // .puml 에서 「\n」 으로 나눈 줄을 그대로
+  if (t.includes("\n")) return textLines(t);  // .puml 에서 「\n」 으로 나눈 줄을 그대로
   if (tw(t, 12) < 170) return [t];
   const w = t.split(" "); let best = null;
   for (let i = 1; i < w.length; i++) { const a = w.slice(0, i).join(" "), b = w.slice(i).join(" "), s = Math.max(tw(a, 12), tw(b, 12)); if (!best || s < best[0]) best = [s, [a, b]]; }
   return best ? best[1] : [t];
 }
-// 유스케이스 · 시작 상자의 줄: 이름의 「\n」 과 둘째 줄(sub)을 모두 그린다(전에는 유스케이스 둘째 줄이 빠졌다)
-const ovalLines = p => (p.name + (p.sub ? "\n" + p.sub : "")).split("\n").map(s => s.trim()).filter(Boolean);
+// 유스케이스 · 시작 상자의 줄: 준 줄을 모두 그린다(전에는 유스케이스 둘째 줄이 빠졌다). 유스케이스의 줄은 parse.js 가 text 에 그대로 남긴다
+const ovalLines = p => textLines(p.text ?? p.name);
 function nodeSize(p, tw) {
   if (p.kind === "usecase" || p.kind === "start") { const ls = ovalLines(p); return [Math.max(...ls.map(x => tw(x, 12))) + 44, 40 + 15 * (ls.length - 1)]; }
   if (p.kind === "diamond") { const ls = twoLines(p.name, tw); return [Math.max(...ls.map(x => tw(x, 12))) * 1.5 + 50, 46 + 18 * ls.length]; }

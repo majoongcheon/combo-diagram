@@ -13,7 +13,7 @@ Sequence (any "participant", or alt/opt):
 
 Text and color (all built-in diagrams):
   "\n" = new line: boxes and actions show the first line as title and the rest as a small subtitle; use cases, start and decisions show every line; arrow labels, notes and zone names stay on one line
-  fill color: red / orange / yellow = accent, #FFFFFF = plain white, #EEEEEE = gray, blue / green / purple = that tint; no color = picked from the words in the name
+  fill color: red / orange / yellow = accent, #FFFFFF = plain white, #EEEEEE = gray, blue / green / purple = that tint (color: "plain" keeps only accent and gray); no color = picked from the words in the name
 
 Use case / architecture (no participant, no ":text;" lines):
   left to right direction
