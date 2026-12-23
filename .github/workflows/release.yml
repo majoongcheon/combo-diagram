@@ -53,7 +53,8 @@ jobs:
         with:
           name: release-files
           path: dl
-      - run: cd dl && shasum -a 256 -c SHA256SUMS.txt
+      # sha256sum: Linux · Windows(Git Bash), shasum: macOS
+      - run: cd dl && if command -v sha256sum >/dev/null; then sha256sum -c SHA256SUMS.txt; else shasum -a 256 -c SHA256SUMS.txt; fi
       - if: runner.os != 'Windows'
         run: mkdir app && unzip -q dl/combo-diagram-*.zip -d app
       # Git Bash 에는 unzip 이 없을 수 있어 Windows 사용자처럼 PowerShell 로 푼다
