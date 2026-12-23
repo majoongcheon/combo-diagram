@@ -24,7 +24,7 @@ PlantUML 문법으로 내용만 쓰면 배치는 자동으로 하고, **PowerPoi
 
 글꼴: pptx 에는 글꼴 이름만 들어갑니다. 다른 PC 에서 글자가 이상하면 PowerPoint 디자인 › 글꼴에서 한 번에 바꾸고, Linux 는 Noto Sans KR 같은 한글 글꼴을 설치합니다([글꼴](#글꼴)).
 
-일반 사용자(학생 · 직장인) 관점의 평가는 [docs/reviews](docs/reviews/general-user-ux-evaluation-20261219.md) 에 있습니다.
+AI 검토자 피클이 학생 · 직장인이 쓴다고 보고 v0.4.0 의 문서를 평가한 글(설치 · 실행은 하지 않음)은 [docs/reviews](docs/reviews/general-user-ux-evaluation-20261219.md) 에 있습니다.
 
 ## 특징
 
@@ -103,7 +103,7 @@ PlantUML 배치를 기본으로 하려면 `"args"` 옆에 `"env": { "COMBO_LAYOU
 ```
 node bin/cli.js a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT]
   [--size fit|grow] [--min-pt 1.0] [--font NAME] [--font-file PATH]
-  [--color rich|plain] [--splines auto|ortho|spline|polyline] [--lines connector|route] [--layout builtin|plantuml] [--palette spec_lock.md|colors.json] [--no-png]
+  [--color rich|plain] [--splines auto|ortho|spline|polyline] [--lines connector|route] [--fold auto|off] [--layout builtin|plantuml] [--palette spec_lock.md|colors.json] [--no-png]
 ```
 
 | 옵션 | 뜻 |
@@ -112,6 +112,7 @@ node bin/cli.js a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT
 | `--size grow` | 1 px 이 `--min-pt` pt 이상이 되게 슬라이드를 키움(큰 그림용, 예: [fit](examples/output/size/fit/big_admin.png) 와 [grow](examples/output/size/grow/big_admin.png)) |
 | `--color plain` | 역할별 색 대신 단색 |
 | `--lines route` | 붙는 연결선 대신 Graphviz 경로 |
+| `--fold auto` (기본) | 글자가 7pt 보다 작아질 만큼 긴 한 줄 흐름을 여러 줄(가로 흐름) · 여러 단(세로 흐름)으로 접음. 선 하나만 지나는 곳에서만 자르고 묶음은 자르지 않음. 접으면 보고에 `folded` 줄이 나옴. 내장 배치만, `--size grow` 에서는 접지 않음. `off` 는 한 줄 그대로 |
 | `--palette FILE` | slide-master 의 `spec_lock.md` 나 `.json` 의 색을 씀([아래](#덱-색표-쓰기)) |
 
 ## 문법
@@ -131,7 +132,7 @@ node bin/cli.js a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT
 - Linux · macOS: 그림에 한글이 있는데 기본 글꼴(DejaVu Sans · Helvetica)에 한글이 없으면 설치된 한글 글꼴을 대신 씁니다(fontconfig `sans-serif:lang=ko`, 그다음 Noto Sans CJK KR · Noto Sans KR · Apple SD Gothic Neo · 나눔고딕 등).
 - 글꼴에 없는 글자(예: Segoe UI 의 한글)가 있으면 보고에 나오고, PNG 는 그 글자만 다른 설치된 글꼴로 그립니다.
 - pptx 에는 글꼴 이름만 들어갑니다. 받는 PC 에 없으면 PowerPoint 가 다른 글꼴로 보여 주며, 디자인 › 글꼴에서 한 번에 바꿀 수 있습니다.
-- 한글을 담은 무료 글꼴이 필요하면 [Noto Sans KR](https://fonts.google.com/noto/specimen/Noto+Sans+KR)(SIL OFL)을 씁니다. 설치 — Windows: 글꼴 파일 오른쪽 클릭 › 설치. macOS: 두 번 눌러 › 서체 설치. Linux: `~/.local/share/fonts` 에 복사 후 `fc-cache -f`.
+- 설치된 한글 글꼴이 하나도 없으면(주로 Linux) 위 목록의 글꼴 중 아무거나 설치합니다. 예: [Noto Sans KR](https://fonts.google.com/noto/specimen/Noto+Sans+KR) · [나눔고딕](https://fonts.google.com/specimen/Nanum+Gothic)(무료, SIL OFL). 설치 — Windows: 글꼴 파일 오른쪽 클릭 › 설치. macOS: 두 번 눌러 › 서체 설치. Linux: `~/.local/share/fonts` 에 복사 후 `fc-cache -f`.
 
 ## 덱 색표 쓰기
 
@@ -281,6 +282,7 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 PR 마다 macOS · Linux · Windows 와 Node 20 · 22 에서 `npm test` 를 돌립니다(`.github/workflows/test.yml`).
 
+- **v0.7.0** (2026-12-23): 긴 흐름 접기를 더하고, 판정에서 나온 선이 마름모에서 떨어져 시작하던 것과 한글 그림에서 `yes` 갈래가 옆으로 가던 것을 고쳤습니다. 실제 그림 106개를 v0.6.1 과 견줘 달라진 그림이 접은 것과 선 끝을 고친 것뿐인지 확인했습니다. PowerPoint 에서 직접 열어 보지는 않았습니다.
 - **v0.6.1** (2026-12-23): 판정 그림 · 유스케이스 · 선 글의 「\n」 이 글자로 찍히거나 빠지던 것, .puml 에서 상자에 준 색이 무시되던 것을 두 배치 모두에서 고쳤습니다(붉은 · 주황 · 노란 계열 = 강조, 흰 · 회 · 파랑 · 초록 · 보라 = 그 색). 실제 그림 81개를 v0.6.0 과 견줘 「\n」 이나 그런 색을 쓴 그림만 달라진 것을 확인했습니다. 위 안내대로 Java · PlantUML · Graphviz 를 설치한 깨끗한 Linux 컨테이너에서도 시험했습니다.
 - **v0.6.0** 덱에 넣기: 새로 만든 2쪽 시험 덱(레이아웃 자리표시자가 있는 structured 쪽, `diagram:flow` 도형이 있는 flat 쪽). 바뀐 파일은 두 쪽 xml 뿐이고 마스터 · 레이아웃 · 테마는 바이트까지 같음, 연결선이 모두 같은 쪽 도형을 가리킴, id 겹침 없음, 자리 안에 들어감, 원본 덱을 덮어쓰지 않음. slide-master structured 덱(자리 `primary-exhibit`)에도 넣어 IeumOffice 로 렌더했습니다. `deck` 없이 만든 pptx 는 v0.5.0 과 내용이 같습니다(zip 시각만 다름).
 - **v0.5.0**: Windows 11 Node 26(PlantUML 1.2026.10), Docker `node:20-bookworm-slim`(PlantUML · 글꼴 없음), `node:22-bookworm-slim` + Debian `plantuml` 1.2020 + `fonts-noto-cjk`(Noto Sans CJK KR 을 고름), `node:18` 은 Node 20 알림을 내고 멈춤. Windows 기본 출력은 v0.4.1 과 바이트까지 같음(예제 6개, 두 배치).

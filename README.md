@@ -24,7 +24,7 @@ After checking the picture, ask for changes the same way:
 
 Fonts: the pptx stores only the font name. If text looks wrong on another PC, change it once in PowerPoint (Design › Fonts); on Linux install a Korean font such as Noto Sans KR ([Fonts](#fonts)).
 
-A general-user review (students, office workers; in Korean) is in [docs/reviews](docs/reviews/general-user-ux-evaluation-20261219.md).
+[docs/reviews](docs/reviews/general-user-ux-evaluation-20261219.md) has a review by Pickle (피클), an AI reviewer, of the v0.4.0 documents, written from the viewpoint of students and office workers (in Korean; nothing was installed or run).
 
 ## What you get
 
@@ -103,7 +103,7 @@ Then ask, for example: *"Draw the order flow in this document as a sequence diag
 ```
 node bin/cli.js a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT]
   [--size fit|grow] [--min-pt 1.0] [--font NAME] [--font-file PATH]
-  [--color rich|plain] [--splines auto|ortho|spline|polyline] [--lines connector|route] [--layout builtin|plantuml] [--palette spec_lock.md|colors.json] [--no-png]
+  [--color rich|plain] [--splines auto|ortho|spline|polyline] [--lines connector|route] [--fold auto|off] [--layout builtin|plantuml] [--palette spec_lock.md|colors.json] [--no-png]
 ```
 
 | Option | Meaning |
@@ -112,6 +112,7 @@ node bin/cli.js a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT
 | `--size grow` | Enlarge the slide so 1 px ≥ `--min-pt` pt (for big diagrams, e.g. [fit](examples/output/size/fit/big_admin.png) vs [grow](examples/output/size/grow/big_admin.png)) |
 | `--color plain` | One color instead of role colors |
 | `--lines route` | Keep Graphviz routes instead of glued connectors |
+| `--fold auto` (default) | Fold a long one-line flow into rows (left to right) or columns (top to bottom) when its text would be under 7 pt. Cuts only where a single arrow passes, never through a zone. The report then has a `folded` line. Built-in layout only; not used with `--size grow`. `off` keeps one line |
 | `--palette FILE` | Colors from a slide-master `spec_lock.md` or a `.json` ([below](#colors-from-your-deck)) |
 
 ## Syntax
@@ -131,7 +132,7 @@ See [src/guide.md](src/guide.md) (the same text the `diagram_guide` tool returns
 - Linux / macOS: if the diagram has Korean and the default font has none (DejaVu Sans, Helvetica), an installed Korean font is used instead (fontconfig `sans-serif:lang=ko`, then Noto Sans CJK KR, Noto Sans KR, Apple SD Gothic Neo, NanumGothic …).
 - If the font lacks some characters (e.g. Korean in Segoe UI), the report says so and the PNG uses another installed font for them.
 - A pptx stores only the font name. If the recipient lacks it, PowerPoint substitutes; change it once with Design › Fonts.
-- Need a free font that covers Korean / CJK? [Noto Sans KR](https://fonts.google.com/noto/specimen/Noto+Sans+KR) (SIL OFL). Install — Windows: right-click the .otf/.ttf › Install. macOS: double-click › Install Font. Linux: copy to `~/.local/share/fonts` and run `fc-cache -f`.
+- No Korean font installed at all (mostly Linux)? Install any font from the list above, for example [Noto Sans KR](https://fonts.google.com/noto/specimen/Noto+Sans+KR) or [Nanum Gothic](https://fonts.google.com/specimen/Nanum+Gothic) (free, SIL OFL). Install — Windows: right-click the .otf/.ttf › Install. macOS: double-click › Install Font. Linux: copy to `~/.local/share/fonts` and run `fc-cache -f`.
 
 ## Colors from your deck
 
@@ -281,6 +282,7 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 Every pull request runs `npm test` on macOS, Linux and Windows with Node 20 and 22 (`.github/workflows/test.yml`).
 
+- **v0.7.0** (2026-12-23): folds long flows, and fixes decision arrows that started away from the diamond and `yes` branches drawn to the side in Korean diagrams. 106 real diagrams compared with v0.6.1: only folded diagrams and corrected line ends differ. Not opened in PowerPoint itself.
 - **v0.6.1** (2026-12-23): "\n" in decision flows, use cases and labels is no longer printed as characters or dropped, and a fill color given in the .puml is honored (red / orange / yellow = accent, white, gray, blue, green and purple = that color) in both layouts. 81 real diagrams were compared with v0.6.0: only those using "\n" or such colors changed. Also run after installing Java, PlantUML and Graphviz as above on clean Linux containers.
 - **v0.6.0** deck insert: a new 2-slide test deck (a structured slide with a layout placeholder and a flat slide with a `diagram:flow` shape). Only the two slide xml files change; masters, layouts and theme are byte-identical; every connector points at a shape on its slide; no duplicate ids; the group stays inside the slot; the input deck is not overwritten. Also put into a slide-master structured export (slot `primary-exhibit`) and rendered with IeumOffice. Output without `deck` is identical to v0.5.0 inside the pptx (zip time stamps differ).
 - **v0.5.0**: Windows 11 Node 26 (PlantUML 1.2026.10); Docker `node:20-bookworm-slim` (no PlantUML, no fonts); `node:22-bookworm-slim` + Debian `plantuml` 1.2020 + `fonts-noto-cjk` (Noto Sans CJK KR chosen); `node:18` stops with the Node 20 message. Default output on Windows byte-identical to v0.4.1 (6 examples, both layouts).

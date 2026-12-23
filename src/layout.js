@@ -5,6 +5,7 @@
 import { Graphviz } from "@hpcc-js/wasm-graphviz";
 import { D, connPoints, site } from "./draw.js";
 import { C, roleKind, fillKind, isHuman, colorOf } from "./style.js";
+import { planFold } from "./fold.js";
 let GV = null;
 const CIRC = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮";
 const circ = t => { const m = t.match(/^(\d+)\.\s*(.*)$/); return m && +m[1] > 0 && +m[1] <= 15 ? CIRC[+m[1] - 1] + " " + m[2] : t; };
@@ -116,6 +117,8 @@ export function pathMid(pts) {
   let h = tot / 2; for (let i = 0; i < L.length; i++) { if (h <= L[i] && L[i] > 0) { const t = h / L[i]; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t]; } h -= L[i]; }
   return pts[0];
 }
+// 접은 줄 사이를 상자 밖으로 도는 선의 글은 꺾이는 모서리에 걸리지 않게 가장 긴 구간 가운데에 둔다
+const longest = pts => pts.slice(1).map((p, i) => [pts[i], p]).reduce((a, s) => Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]) > Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1]) + 0.01 ? s : a);
 function crosses(pts, rects) {
   // 선을 3px 간격으로 잘라 다른 상자 안을 지나는지 본다
   for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3));
@@ -126,6 +129,20 @@ function sideOf(p, r) {
   const d = [Math.abs(p[1] - r.y), Math.abs(p[0] - r.x), Math.abs(p[1] - r.y - r.h), Math.abs(p[0] - r.x - r.w)];
   return d.indexOf(Math.min(...d));
 }
+// Graphviz 는 마름모 · 타원도 바깥 사각형으로 보고 선을 그 변에서 끝낸다. 붙지 않는 선은 그대로 두면 테두리에서 떨어져 보이므로, 선의 끝을 안쪽으로 늘여 테두리에 닿게 한다(v0.7.0)
+function touch(poly, r, kind, end) {
+  if (!["diamond", "usecase", "start"].includes(kind)) return poly;
+  const n = poly.length, p = poly[end ? n - 1 : 0], order = end ? [...poly].reverse() : poly, o = order.find(k => Math.hypot(k[0] - p[0], k[1] - p[1]) > 1); if (!o) return poly;
+  const l = Math.hypot(p[0] - o[0], p[1] - o[1]), ux = (p[0] - o[0]) / l, uy = (p[1] - o[1]) / l, cx = r.x + r.w / 2, cy = r.y + r.h / 2, rr = r.h / 2;
+  const inside = (x, y) => kind === "diamond" ? Math.abs(x - cx) / (r.w / 2) + Math.abs(y - cy) / (r.h / 2) <= 1 : Math.hypot(Math.max(0, Math.abs(x - cx) - (r.w / 2 - rr)), y - cy) <= rr;
+  for (let t = 0; t < Math.max(r.w, r.h) / 2; t += 0.5) if (inside(p[0] + ux * t, p[1] + uy * t)) {
+    if (t < 1) return poly;
+    const q = [p[0] + ux * t, p[1] + uy * t]; return end ? [...poly.slice(0, -1), q] : [q, ...poly.slice(1)];
+  }
+  return poly;
+}
+// 판정의 본 흐름(곧게 이어지는 갈래) 말. 한글 글에 yes 로 적거나 그 반대여도 알아본다: 전에는 「예」 만 봐서 yes 갈래도 옆으로 갔다(v0.7.0)
+const isYes = (t, yes) => t === yes || /^(yes|y|예|네)$/i.test(t);
 function simplify(pts) {
   const o = [pts[0]];
   for (let i = 1; i < pts.length - 1; i++) { const a = o[o.length - 1], b = pts[i], c = pts[i + 1];
@@ -181,34 +198,48 @@ export async function graphDiagram(P, splines, tw, rich, opt = {}) {
   if (hasD) {
     // 판정 그림: 「아니오」 등 갈래 상자는 판정과 같은 줄(옆)에, 나머지 흐름은 한 줄로 곧게
     const side = new Set();
-    for (const e of P.edges) if (P.parts[e.a].kind === "diamond" && e.t && e.t !== opt.yes) { L.push("{rank=same; " + q(e.a) + "; " + q(e.b) + ";}"); side.add(e.b); }
+    for (const e of P.edges) if (P.parts[e.a].kind === "diamond" && e.t && !isYes(e.t, opt.yes)) { L.push("{rank=same; " + q(e.a) + "; " + q(e.b) + ";}"); side.add(e.b); }
     for (const a of P.order) if (!side.has(a)) L.push(q(a) + " [group=main];");
   }
   L.push("}");
   const g = JSON.parse(GV.layout(L.join("\n"), "json", "dot"));
   const bb = g.bb.split(",").map(Number), M = 24, X = x => x + M, Y = y => bb[3] - y + M;
   const d = new D(bb[2] + 2 * M, bb[3] + 2 * M, rich); d.dot = L.join("\n"); d.routes = 0;
-  const zlab = [], elab = [], rect = {};
+  const zlab = [], elab = [], rect = {}, zones = [], routes = {};
   for (const o of g.objects || []) {
-    if (o.name.startsWith("cluster_") && o.bb) { const [x0, y0, x1, y1] = o.bb.split(",").map(Number), ci = +o.name.slice(8);
-      d.zone(X(x0), Y(y1), x1 - x0, y1 - y0, "", rich ? zlab.length : null); zlab.push([X(x0) + (x1 - x0) / 2, Y(y1) + 4, P.clusters[ci].label]); }
+    if (o.name.startsWith("cluster_") && o.bb) { const [x0, y0, x1, y1] = o.bb.split(",").map(Number); zones.push({ x: X(x0), y: Y(y1), w: x1 - x0, h: y1 - y0, ci: +o.name.slice(8) }); }
     else if (o.pos) { const [cx, cy] = o.pos.split(",").map(Number), [w, h] = nodeSize(P.parts[o.name], tw); rect[o.name] = { x: X(cx) - w / 2, y: Y(cy) - h / 2, w, h }; }
   }
   for (const e of g.edges || []) {
-    const i = +e.id.slice(1), E = P.edges[i]; let endp = null; const pts = [];
+    let endp = null; const pts = [];
     for (const tk of e.pos.split(/\s+/)) { if (tk.startsWith("e,")) endp = tk.slice(2).split(",").map(Number); else if (!tk.startsWith("s,")) pts.push(tk.split(",").map(Number)); }
-    let poly = bez(pts); if (endp) poly.push(endp); poly = poly.map(([x, y]) => [X(x), Y(y)]);
+    const poly = bez(pts); if (endp) poly.push(endp); routes[+e.id.slice(1)] = poly.map(([x, y]) => [X(x), Y(y)]);
+  }
+  // 긴 한 줄 흐름이면 여러 줄로 접는다(fold.js). 접지 않으면 좌표를 바꾸지 않는다
+  const ids = (g.edges || []).map(e => +e.id.slice(1));
+  const px = [...parts.map(p => p.sub ? 10 : ["usecase", "start", "diamond"].includes(p.kind) ? 12 : 13), ...P.edges.map(e => e.t ? 10 : 99), ...P.clusters.map(c => c.label ? 11 : 99)];
+  const F = opt.fold === "off" ? null : planFold({ rect, zones, edges: ids.map(i => ({ a: P.edges[i].a, b: P.edges[i].b, poly: routes[i], lw: P.edges[i].t ? tw(lab(P.edges[i].t), 10) + 8 : 0 })),
+    isDiamond: a => P.parts[a].kind === "diamond", lr: P.lr, box: opt.box || [885, 432], minPx: Math.min(...px), w: d.w, h: d.h, crosses, pathMid });
+  if (F) {
+    d.w = F.w; d.h = F.h; d.fold = { rows: F.rows, lr: P.lr, from: F.from, to: F.to };
+    for (const i of ids) { const [dx, dy] = F.shift(P.edges[i]); routes[i] = routes[i].map(([x, y]) => [x + dx, y + dy]); }
+    zones.forEach((z, k) => { zones[k] = F.move(z); });
+    for (const [k, r] of Object.entries(rect).map(([k, r]) => [k, F.move(r)])) rect[k] = r;
+  }
+  for (const z of zones) { d.zone(z.x, z.y, z.w, z.h, "", rich ? zlab.length : null); zlab.push([z.x + z.w / 2, z.y + 4, P.clusters[z.ci].label]); }
+  ids.forEach((i, k) => {
+    const E = P.edges[i], poly = routes[i], link = F && F.links[k];
     const st = E.t.toLowerCase(); let c, dash;
     if (st.includes("include") || st.includes("extend")) { c = C.ACC; dash = true; }
     else { const pa = P.parts[E.a]; const human = pa.kind === "actor" && (rich ? isHuman(pa) : E.a === P.order[0]); c = colorOf(E.col, human ? C.LINK : C.MUTED); dash = E.dashGraph; }
     const width = dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.3);
     const others = Object.entries(rect).filter(([k]) => k !== E.a && k !== E.b).map(([, r]) => r);
-    const cn = opt.lines === "route" || E.a === E.b ? null : connector(rect[E.a], rect[E.b], poly, splines, others);
+    const cn = opt.lines === "route" || E.a === E.b ? null : link ? link.conn : connector(rect[E.a], rect[E.b], poly, splines, others);
     let path;
     if (cn) { d.line(cn.pts, c, { dash, width, conn: { a: E.a, b: E.b, sa: cn.sa, sb: cn.sb, S: cn.S, E: cn.E, orient: cn.orient, type: cn.type, adj: cn.adj } }); path = cn.pts; }
-    else { d.line(poly, c, { dash, width }); d.routes++; path = poly; }
-    if (E.t) { const [mx, my] = pathMid(path); elab.push([mx, my + 4, lab(E.t), c]); }
-  }
+    else { path = link ? link.pts : touch(touch(poly, rect[E.a], P.parts[E.a].kind, false), rect[E.b], P.parts[E.b].kind, true); d.line(path, c, { dash, width }); d.routes++; }
+    if (E.t) { const [mx, my] = pathMid(link && !link.conn ? longest(path) : path); elab.push([mx, my + 4, lab(E.t), c]); }
+  });
   for (const a of Object.keys(rect)) {
     const p = P.parts[a], { x, y, w, h } = rect[a];
     if (p.kind === "usecase" || p.kind === "start") d.oval(a, x, y, w, h, ovalLines(p), 12, fillKind(p.col, rich));
