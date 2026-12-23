@@ -33,7 +33,8 @@ jobs:
       # 3) PlantUML(과 Linux 는 한글 글꼴) 설치 뒤 (Linux · macOS)
       - name: install PlantUML and a Korean font (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends default-jre-headless plantuml fonts-noto-cjk
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends default-jre-headless plantuml graphviz fonts-noto-cjk
+      # graphviz: 없으면 PlantUML 이 구성 · 클래스 그림 대신 「Cannot find Graphviz」 오류 그림을 낸다(2026-12-23, PR #12)
       # macOS 는 Apple SD Gothic Neo 가 기본으로 있어 글꼴은 설치하지 않는다
       - name: install PlantUML (macOS)
         if: runner.os == 'macOS'

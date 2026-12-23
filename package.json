@@ -1,6 +1,6 @@
 {
   "name": "combo-diagram",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "description": "PlantUML-style text to SVG / PNG / editable PowerPoint diagrams (CLI + MCP server)",
@@ -21,6 +21,7 @@
     "bin/",
     "src/",
     "README.md",
+    "README.ko.md",
     "LICENSE"
   ],
   "repository": {
