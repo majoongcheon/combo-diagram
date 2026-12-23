@@ -53,7 +53,7 @@ export class D {
         if (op.sub) o.push(T(x + w / 2, y + h / 2 + op.size * 0.9 + 2, op.sub, C.MUTED, op.size - 3, 'text-anchor="middle"'));
       } else if (op.k === "diamond" || op.k === "oval") {
         if (op.k === "diamond") o.push('<polygon points="' + (op.hex ? [[x + h / 2, y], [x + w - h / 2, y], [x + w, y + h / 2], [x + w - h / 2, y + h], [x + h / 2, y + h], [x, y + h / 2]] : [[x + w / 2, y], [x + w, y + h / 2], [x + w / 2, y + h], [x, y + h / 2]]).map(p => p.map(f2).join(",")).join(" ") + '" fill="' + dia[0] + '" stroke="' + dia[1] + '" stroke-width="1.2"/>');
-        else { const [of, os] = op.kind === "accent" ? nodeCol("accent") : [C.WHITE, C.INK]; o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="' + f2(h / 2) + '" fill="' + of + '" stroke="' + os + '" stroke-width="' + (NODE_W[op.kind] || 1.2) + '"/>'); }
+        else { const [of, os] = nodeCol(op.kind); o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="' + f2(h / 2) + '" fill="' + of + '" stroke="' + os + '" stroke-width="' + (NODE_W[op.kind] || 1.2) + '"/>'); }
         const n = op.lines.length; op.lines.forEach((l, i) => o.push(T(x + w / 2, y + h / 2 + (i - (n - 1) / 2) * op.size * 1.25 + op.size * 0.35, l, C.INK, op.size, (op.bold === false ? "" : 'font-weight="700" ') + 'text-anchor="middle"')));
       } else if (op.k === "line") {
         const p = op.conn ? connPoints(op.conn.S, op.conn.E, op.conn.orient, op.conn.type, 12, op.conn.adj) : op.pts, d = "M " + p.map(q => q.map(f2).join(",")).join(" L ");

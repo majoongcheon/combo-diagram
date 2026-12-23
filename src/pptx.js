@@ -70,7 +70,7 @@ export function drawDiagram(s, d, ox, oy, sc, tw) {
       if (op.tag) { const tc = op.kind === "accent" ? C.ACC : C.SOFT, lw = tw(op.tag, 9) + 10;
         fronts.push(() => s.shape({ name: "Tag", geom: "roundRect", adj: 0.15, x0: X(op.x + 6), y0: Y(op.y + 6), w: L(lw), h: L(14), line: tc, lw: L(0.8), paras: [{ t: op.tag, pt: PT(9), color: tc }], text: { fit: false, nowrap: true } })); }
     } else if (op.k === "diamond" || op.k === "oval") {
-      const [f, st] = op.k === "diamond" ? dia : op.kind === "accent" ? nodeCol("accent") : [C.WHITE, C.INK];
+      const [f, st] = op.k === "diamond" ? dia : nodeCol(op.kind);
       boxes.push(() => s.shape({ id: op.id, name: op.lines.join(" "), geom: op.k === "diamond" ? (op.hex ? "flowChartPreparation" : "diamond") : "roundRect", adj: op.k === "oval" ? 0.5 : null, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(NODE_W[op.kind] || 1.2), paras: op.lines.map(t => ({ t, pt: PT(op.size), bold: op.bold !== false, color: C.INK })) }));
     } else if (op.k === "card") {
       const [f, st] = nodeCol(op.kind), h0 = op.seps[0] || op.h;

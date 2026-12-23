@@ -4,32 +4,34 @@
 const DECL = /^(actor|participant|usecase|rectangle|component|node|database|boundary|control|entity|collections|queue)\s+(?:"([^"]+)"|(\S+))(?:\s+as\s+([\p{L}\p{N}_]+))?\s*(#[0-9A-Fa-f]{6}|#\w+)?\s*(\{)?\s*$/u;
 const ARROW = /^([\p{L}\p{N}_]+)\s*([-.]+)(?:\[(#[0-9A-Fa-f]{6})\])?([-.]*)>\s*([\p{L}\p{N}_]+)\s*(?::\s*(.*))?$/u;
 export function splitName(s) { s = s.replace(/\\n/g, "\n"); const i = s.indexOf("\n"); return i < 0 ? [s.trim(), ""] : [s.slice(0, i).trim(), s.slice(i + 1).trim().replace(/\n/g, " ")]; }
+// 한 줄로만 그리는 글(선 글 · 구역 · 메모 · 제목)의 「\n」 은 공백으로 바꾼다. 그대로 두면 역슬래시와 n 이 글자로 찍힌다(2026-12-23)
+const flat = s => s.replace(/\s*\\n\s*/g, " ").trim();
 export const isActivity = src => /^\s*(start|if\s*\(|:.*;)/m.test(src) && !src.includes("participant");
 export function parse(src) {
   const P = { title: "", parts: {}, order: [], steps: [], edges: [], clusters: [], lr: false, seq: false, unknown: [] }; const stack = [];
   for (const raw of src.split(/\r?\n/)) {
     const l = raw.trim();
     if (!l || l.startsWith("'") || l.startsWith("skinparam") || l.startsWith("@")) continue;
-    if (l.startsWith("title ")) { P.title = l.slice(6).trim(); continue; }
+    if (l.startsWith("title ")) { P.title = flat(l.slice(6)); continue; }
     if (l === "left to right direction") { P.lr = true; continue; }
     let m = l.match(DECL);
     if (m) {
       const [, k, q, bare, alias0, col, brace] = m; const label = q || bare; const alias = alias0 || bare || q;
-      if (brace && k === "rectangle") { const c = { id: alias, label: splitName(label)[0], nodes: [] }; P.clusters.push(c); stack.push(c); continue; }
+      if (brace && k === "rectangle") { const c = { id: alias, label: flat(label), nodes: [] }; P.clusters.push(c); stack.push(c); continue; }
       const [nm, sub] = splitName(label);
-      P.parts[alias] = { kind: k, name: nm, sub, accent: !!col && k !== "actor" }; P.order.push(alias);
+      P.parts[alias] = { kind: k, name: nm, sub, col: col || null }; P.order.push(alias);
       if (stack.length) stack[stack.length - 1].nodes.push(alias);
       continue;
     }
     if (l === "}" && stack.length) { stack.pop(); continue; }
-    if ((m = l.match(/^(alt|opt|loop|group|par|critical|break)\b\s*(.*)$/))) { P.steps.push([m[1] === "opt" ? "opt" : "alt", m[2].trim() || m[1]]); continue; }
-    if ((m = l.match(/^else\b\s*(.*)$/))) { P.steps.push(["else", m[1].trim()]); continue; }
+    if ((m = l.match(/^(alt|opt|loop|group|par|critical|break)\b\s*(.*)$/))) { P.steps.push([m[1] === "opt" ? "opt" : "alt", flat(m[2]) || m[1]]); continue; }
+    if ((m = l.match(/^else\b\s*(.*)$/))) { P.steps.push(["else", flat(m[1])]); continue; }
     if (l === "end") { P.steps.push(["end"]); continue; }
-    if ((m = l.match(/^note\s+over\s+([\p{L}\p{N}_]+)\s*(?:,\s*([\p{L}\p{N}_]+))?\s*:\s*(.*)$/u))) { P.steps.push(["note", m[1], m[2] || m[1], m[3].trim()]); continue; }
+    if ((m = l.match(/^note\s+over\s+([\p{L}\p{N}_]+)\s*(?:,\s*([\p{L}\p{N}_]+))?\s*:\s*(.*)$/u))) { P.steps.push(["note", m[1], m[2] || m[1], flat(m[3])]); continue; }
     if ((m = l.match(ARROW))) {
       const [, a, d1, col, d2, b, t] = m; const s = d1 + d2;
       // 순서 그림은 -- 가 응답(점선), 유스케이스 · 구성 그림은 . 이 점선
-      P.edges.push({ a, b, t: (t || "").trim(), dashSeq: s.includes("--") || s.includes("."), dashGraph: s.includes("."), col: col || null });
+      P.edges.push({ a, b, t: flat(t || ""), dashSeq: s.includes("--") || s.includes("."), dashGraph: s.includes("."), col: col || null });
       P.steps.push(["msg", P.edges.length - 1]); continue;
     }
     P.unknown.push(l);
@@ -41,12 +43,15 @@ export function parseActivity(src, yes) {
   // yes: 「else 없는 if」의 이어지는 흐름에 붙일 말(한국어 글이면 「예」, 아니면 "yes")
   const P = { title: "", parts: {}, order: [], steps: [], edges: [], clusters: [], lr: false, seq: false, unknown: [] };
   let pend = [], first = true, n = 0; const stack = [];
-  const add = (kind, name, col) => { const a = "n" + (++n); P.parts[a] = { kind, name, sub: "", accent: false, col: col || null }; P.order.push(a);
-    for (const [s, lab] of pend) P.edges.push({ a: s, b: a, t: lab || "", dashSeq: false, dashGraph: false, col: null }); return a; };
+  const add = (kind, name, col) => { const a = "n" + (++n);
+    // 상자는 다른 그림과 같이 첫 줄 = 제목, 나머지 = 작은 글. 시작 · 판정은 준 대로 줄을 나눈다(layout.js twoLines · ovalLines)
+    const [nm, sub] = kind === "action" ? splitName(name) : [name.replace(/\\n/g, "\n"), ""];
+    P.parts[a] = { kind, name: nm, sub, col: col || null }; P.order.push(a);
+    for (const [s, lab] of pend) P.edges.push({ a: s, b: a, t: flat(lab || ""), dashSeq: false, dashGraph: false, col: null }); return a; };
   for (const raw of src.split(/\r?\n/)) {
     const l = raw.trim(); let m;
     if (!l || l.startsWith("'") || l.startsWith("@") || l.startsWith("skinparam") || l === "start") continue;
-    if (l.startsWith("title ")) { P.title = l.slice(6).trim(); continue; }
+    if (l.startsWith("title ")) { P.title = flat(l.slice(6)); continue; }
     if (l === "left to right direction") { P.lr = true; continue; }
     if ((m = l.match(/^:(.*);\s*(?:<<(#[0-9A-Fa-f]{6})>>)?\s*$/))) { const a = add(first ? "start" : "action", m[1].trim(), m[2]); first = false; pend = [[a, null]]; continue; }
     if ((m = l.match(/^if\s*\((.*)\)\s*then\s*(?:\((.*)\))?\s*$/))) { const a = add("diamond", m[1].trim()); stack.push({ d: a, ends: [], else: false }); pend = [[a, m[2]]]; continue; }

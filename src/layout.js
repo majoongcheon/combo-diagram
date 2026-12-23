@@ -4,16 +4,16 @@
 // 선은 PowerPoint 연결선(상자에 붙어 상자를 옮기면 따라옴)으로 그리고, 연결선이 다른 상자를 지나면 Graphviz 경로(붙지 않는 선)로 둔다.
 import { Graphviz } from "@hpcc-js/wasm-graphviz";
 import { D, connPoints, site } from "./draw.js";
-import { C, roleKind, isHuman, colorOf } from "./style.js";
+import { C, roleKind, fillKind, isHuman, colorOf } from "./style.js";
 let GV = null;
 const CIRC = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮";
 const circ = t => { const m = t.match(/^(\d+)\.\s*(.*)$/); return m && +m[1] > 0 && +m[1] <= 15 ? CIRC[+m[1] - 1] + " " + m[2] : t; };
 
 export function seqDiagram(P, tw, rich) {
   const ids = [...P.order];
-  for (const e of P.edges) for (const x of [e.a, e.b]) if (!P.parts[x]) { P.parts[x] = { kind: "participant", name: x, sub: "", accent: false }; ids.push(x); }
+  for (const e of P.edges) for (const x of [e.a, e.b]) if (!P.parts[x]) { P.parts[x] = { kind: "participant", name: x, sub: "" }; ids.push(x); }
   const idx = Object.fromEntries(ids.map((a, i) => [a, i]));
-  const parts = ids.map(a => { const p = P.parts[a]; return [p.name, p.sub, p.kind === "actor" ? (roleKind(p, rich) === "user" ? "user" : "actor") : (p.accent ? "accent" : roleKind(p, rich))]; });
+  const parts = ids.map(a => { const p = P.parts[a]; return [p.name, p.sub, p.kind === "actor" ? (roleKind(p, rich) === "user" ? "user" : "actor") : roleKind(p, rich)]; });
   const steps = [];
   for (const s of P.steps) {
     if (s[0] === "msg") { const e = P.edges[s[1]], a = idx[e.a], b = idx[e.b];
@@ -83,13 +83,16 @@ export function seqDiagram(P, tw, rich) {
 }
 
 export function twoLines(t, tw) {
+  if (t.includes("\n")) return t.split("\n").map(s => s.trim()).filter(Boolean);  // .puml 에서 「\n」 으로 나눈 줄을 그대로
   if (tw(t, 12) < 170) return [t];
   const w = t.split(" "); let best = null;
   for (let i = 1; i < w.length; i++) { const a = w.slice(0, i).join(" "), b = w.slice(i).join(" "), s = Math.max(tw(a, 12), tw(b, 12)); if (!best || s < best[0]) best = [s, [a, b]]; }
   return best ? best[1] : [t];
 }
+// 유스케이스 · 시작 상자의 줄: 이름의 「\n」 과 둘째 줄(sub)을 모두 그린다(전에는 유스케이스 둘째 줄이 빠졌다)
+const ovalLines = p => (p.name + (p.sub ? "\n" + p.sub : "")).split("\n").map(s => s.trim()).filter(Boolean);
 function nodeSize(p, tw) {
-  if (p.kind === "usecase" || p.kind === "start") return [tw(p.name, 12) + 44, 40];
+  if (p.kind === "usecase" || p.kind === "start") { const ls = ovalLines(p); return [Math.max(...ls.map(x => tw(x, 12))) + 44, 40 + 15 * (ls.length - 1)]; }
   if (p.kind === "diamond") { const ls = twoLines(p.name, tw); return [Math.max(...ls.map(x => tw(x, 12))) * 1.5 + 50, 46 + 18 * ls.length]; }
   const tag = p.kind === "database" ? 2 * (tw("DB", 9) + 18) : 36;  // room for the DB tag on both sides so the centered title clears it
   return [Math.max(110, Math.max(tw(p.name, 13) + tag, tw(p.sub, 10) + 36)), p.sub ? 52 : 44];
@@ -163,7 +166,7 @@ export function connector(A, B, route, splines, others) {
 }
 export async function graphDiagram(P, splines, tw, rich, opt = {}) {
   if (!GV) GV = await Graphviz.load();
-  for (const e of P.edges) for (const x of [e.a, e.b]) if (!P.parts[x]) { P.parts[x] = { kind: "rectangle", name: x, sub: "", accent: false }; P.order.push(x); }
+  for (const e of P.edges) for (const x of [e.a, e.b]) if (!P.parts[x]) { P.parts[x] = { kind: "rectangle", name: x, sub: "" }; P.order.push(x); }
   const parts = Object.values(P.parts), hasD = parts.some(p => p.kind === "diamond");
   const L = ["digraph G {", "rankdir=" + (P.lr ? "LR" : "TB") + ";", "splines=" + splines + "; nodesep=" + (hasD ? "0.9" : "0.35") + "; ranksep=" + (P.edges.some(e => e.t) ? "1.3" : "0.9") + "; compound=true;",
     'node [shape=box fixedsize=true label=""]; edge [arrowsize=0.6];'];
@@ -206,11 +209,9 @@ export async function graphDiagram(P, splines, tw, rich, opt = {}) {
   }
   for (const a of Object.keys(rect)) {
     const p = P.parts[a], { x, y, w, h } = rect[a];
-    if (p.kind === "usecase" || p.kind === "start") d.oval(a, x, y, w, h, [p.name], 12, p.accent ? "accent" : "");
+    if (p.kind === "usecase" || p.kind === "start") d.oval(a, x, y, w, h, ovalLines(p), 12, fillKind(p.col, rich));
     else if (p.kind === "diamond") d.diamond(a, x + w / 2, y + h / 2, w, h, twoLines(p.name, tw), 12);
-    else { const cc = p.col ? colorOf(p.col, null) : null;
-      const k = p.kind === "actor" ? roleKind(p, rich) : (p.col && cc === C.MUTED) ? "ext" : (p.accent || cc === C.ACC) ? "accent" : (p.kind !== "action" ? roleKind(p, rich) : "");
-      d.node(a, x, y, w, h, p.name, p.sub, p.kind === "database" ? "DB" : "", k, 13); }
+    else d.node(a, x, y, w, h, p.name, p.sub, p.kind === "database" ? "DB" : "", roleKind(p, rich), 13);
   }
   for (const [zx, zy, zl] of zlab) if (zl) d.label(zx, zy, zl, C.SOFT, 11);
   for (const [lx, ly, lt, lc] of elab) d.label(lx, ly, lt, lc, 10);

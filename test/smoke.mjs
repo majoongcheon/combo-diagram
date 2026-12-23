@@ -105,6 +105,30 @@ check(/palette: cannot read/.test(p.report), "missing palette file reported");
   check(/not placed - give slide and slot/.test(e3.report), "deck: diagram without slide/slot is reported");
 }
 
+// 3-2) 줄바꿈 「\n」 · 상자에 준 색 (v0.6.1). 기대값은 상자마다 [채움] 으로 적는다
+{ const { unzipSync, strFromU8 } = await import("fflate");
+  const dir = path.join(out, "nl"), svg = n => fs.readFileSync(path.join(dir, n + ".svg"), "utf8");
+  const src = { flow: '@startuml\ntitle A\\nB\n:start one\\nstart two;\n:build\\nsub text;\nif (first\\nsecond ?) then (no\\nway)\n  :stop; <<#EEEEEE>>\nendif\n:ship; <<#FFF1E6>>\n@enduml',
+    uc: '@startuml\nrectangle "zone\\nname" {\n  usecase "UC1\\nsecond line" as U\n}\nactor "Kim" as K\nK --> U : one\\ntwo\n@enduml',
+    seq: '@startuml\nparticipant "A" as A #FFFFFF\nparticipant "B" as B #FBEAE5\nA -> B : one\\ntwo\nnote over A, B : n1\\nn2\n@enduml',
+    col: '@startuml\nrectangle "model white" as a #FFFFFF\nrectangle "gray" as b #EEEEEE\nrectangle "red" as c #FBEAE5\nrectangle "blue" as d #DCE7F8\nrectangle "green" as e #E7F4EC\nrectangle "purple" as f #F0EBFA\nrectangle "short" as g #FFF\nrectangle "named" as h #LightGray\nrectangle "model none" as i\nusecase "uc gray" as u #EEEEEE\na --> b\n@enduml' };
+  const nl = await render(Object.entries(src).map(([name, source]) => ({ name, source })), { outDir: dir, pptx: path.join(dir, "nl.pptx"), png: false, layout: "builtin" });
+  const xml = Object.entries(unzipSync(fs.readFileSync(path.join(dir, "nl.pptx")))).filter(([k]) => /slides\/slide\d+\.xml$/.test(k)).map(([, v]) => strFromU8(v)).join("");
+  check(!["flow", "uc", "seq"].some(n => svg(n).includes("\\n")) && !xml.includes("\\n") && !/literal/.test(nl.report), "no literal \\n in SVG, pptx (title too)");
+  const has = (n, ts) => ts.every(t => svg(n).includes(">" + t + "</text>"));
+  check(has("flow", ["start one", "start two", "build", "sub text", "first", "second ?", "no way"]), "decision flow: lines split");
+  check(has("uc", ["UC1", "second line", "zone name", "one two"]), "use case second line, zone and arrow label kept");
+  check(has("seq", ["one two", "n1 n2"]), "sequence label and note on one line");
+  const fill = (n, t) => { const a = svg(n).split("\n"), i = a.findIndex(l => l.includes(">" + t + "</text>")); for (let j = i; j >= 0; j--) { const m = /^<rect .*rx="\d+(?:\.\d+)?" fill="(#[0-9A-Fa-f]{6})"/.exec(a[j]); if (m) return m[1].toUpperCase(); } return ""; };
+  const want = { "model white": "#FFFFFF", gray: "#ECEEF1", red: "#F9ECE7", blue: "#DCE7F8", green: "#E7F4EC", purple: "#F0EBFA", short: "#FFFFFF", named: "#ECEEF1", "model none": "#F0EBFA", "uc gray": "#ECEEF1" };
+  const bad = Object.entries(want).filter(([t, w]) => fill("col", t) !== w).map(([t, w]) => t + " " + fill("col", t) + " (want " + w + ")");
+  check(!bad.length, "fill colors honored " + bad.join(", "));
+  check(fill("flow", "stop") === "#ECEEF1" && fill("flow", "ship") === "#F9ECE7" && fill("flow", "build") === "#FFFFFF", "decision flow colors unchanged");
+  if (expect === "plantuml") { await render([{ name: "pu", source: src.col }], { outDir: dir, pptx: null, png: false, layout });
+    check(fill("pu", "model white") === "#FFFFFF" && fill("pu", "gray") === "#ECEEF1" && fill("pu", "red") === "#F9ECE7" && fill("pu", "model none") === "#F0EBFA" && fill("pu", "uc gray") === "#ECEEF1", "PlantUML layout: same fill colors");
+    await render([{ name: "note", source: "@startuml\nclass Order\nnote right of Order : memo\n@enduml" }], { outDir: dir, pptx: null, png: false, layout });
+    check(fill("note", "memo") === "#ECEEF1", "PlantUML layout: note keeps gray " + fill("note", "memo")); } }
+
 // 4) 한글 글꼴: EXPECT_HANGUL_FONT=1 이면 한글 그림에 글자 빠짐이 없어야 한다(한글 글꼴이 설치된 환경)
 if (process.env.EXPECT_HANGUL_FONT === "1") check(!/glyphs missing/.test(r.report), "Hangul font chosen: " + lines[1]);
 

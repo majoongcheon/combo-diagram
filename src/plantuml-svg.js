@@ -2,7 +2,7 @@
 // 상자(entity) · 화살표(link) 묶음이 있는 그림(class · 상태 · ERD · 유스케이스 · 구성)은 묶음으로, 묶음이 없는 그림(활동 · 마인드맵 등)은 도형 모양으로 읽는다.
 import { D } from "./draw.js";
 import { connector } from "./layout.js";
-import { C, roleKind, colorOf } from "./style.js";
+import { C, roleKind, fillKind, colorOf } from "./style.js";
 
 const ENT = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'" };
 const unesc = s => s.replace(/&(amp|lt|gt|quot|apos);|&#(\d+);|&#x([0-9a-f]+);/gi, (m, n, d, h) => n ? ENT[m] : String.fromCodePoint(d ? +d : parseInt(h, 16)));
@@ -81,9 +81,9 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
   let n = 0; const nid = () => "s" + (++n);
   const groups = []; (function walk(e) { for (const k of e.kids) if (k.tag === "g" && /\b(entity|start_entity|end_entity|cluster|link)\b/.test(k.a.class || "")) groups.push(k); else if (k.kids?.length) walk(k); })(svg);
   const kindOf = name => rich ? roleKind({ kind: "rectangle", name, sub: "" }, rich) : "";
-  // .puml 에서 준 색: PlantUML 기본 채움(#F1F1F1 · #FEFECE · 흰색)이 아니면 combo 와 같이 붉은 계열=강조, 회색=외부로
+  // .puml 에서 준 색: PlantUML 기본 채움(#F1F1F1 · #FEFECE 등)이 아니면 내장 배치와 같은 규칙(fillKind)으로. 흰색도 준 색으로 본다(2026-12-23)
   const DEF = ["#f1f1f1", "#fefece", "#ffffff", "#fff", "#e2e2f0", "#181818", "#222222", "#222", "#555555", "#555"];
-  const given = (e, k) => { let f = fillOf(e); if (f && /^#[0-9a-f]{3}$/.test(f)) f = "#" + [...f.slice(1)].map(c => c + c).join(""); if (!f || DEF.includes(f) || !/^#[0-9a-f]{6}$/.test(f)) return k; const c = colorOf(f, null); return c === C.ACC ? "accent" : c === C.MUTED ? "ext" : k; };
+  const given = (e, k) => { let f = fillOf(e); if (f && /^#[0-9a-f]{3}$/.test(f)) f = "#" + [...f.slice(1)].map(c => c + c).join(""); if (!f || (f !== "#ffffff" && DEF.includes(f)) || !/^#[0-9a-f]{6}$/.test(f)) return k; return f === "#feffdd" ? "ext" : fillKind(f, rich) || k; };  // #FEFFDD = PlantUML 메모 기본색(준 색이 아님) → 회색
   const strokeOf = e => (/stroke:s*(#[0-9A-Fa-f]{6})/.exec(e.a.style || "") || [, e.a.stroke])[1];
   const kinds = {};
   const texts = els => els.filter(e => e.tag === "text" && e.text.trim()).map(e => textOf(e, tw));
@@ -110,7 +110,7 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
     }
     boxes[id] = r; const inner = tx.filter(t => inside([t.cx, t.cy], r, 2));
     const seps = els.filter(e => e.tag === "line").map(e => ptsOf(e)).filter(([a, b]) => Math.abs(a[1] - b[1]) < 0.6 && Math.abs(b[0] - a[0]) > r.w * 0.6).map(([a]) => a[1]).sort((a, b) => a - b);
-    if (main.tag === "ellipse") { d.oval(id, r.x, r.y, r.w, r.h, inner.map(t => t.t), inner[0]?.size || 12, "", false); continue; }
+    if (main.tag === "ellipse") { d.oval(id, r.x, r.y, r.w, r.h, inner.map(t => t.t), inner[0]?.size || 12, given(main, ""), false); continue; }
     if (main.tag === "polygon" && ptsOf(main).length <= 5 && Math.abs((r.x + r.w / 2) - ptsOf(main)[0][0]) < 1) { d.diamond(id, r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, inner.map(t => t.t), inner[0]?.size || 12, false); continue; }
     if (seps.length) {
       const head = inner.filter(t => t.y <= seps[0] + 1), rows = inner.filter(t => t.y > seps[0] + 1).sort((a, b) => a.y - b.y);
