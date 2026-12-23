@@ -124,6 +124,19 @@ check(/palette: cannot read/.test(p.report), "missing palette file reported");
   const bad = Object.entries(want).filter(([t, w]) => fill("col", t) !== w).map(([t, w]) => t + " " + fill("col", t) + " (want " + w + ")");
   check(!bad.length, "fill colors honored " + bad.join(", "));
   check(fill("flow", "stop") === "#ECEEF1" && fill("flow", "ship") === "#F9ECE7" && fill("flow", "build") === "#FFFFFF", "decision flow colors unchanged");
+  // 빈 글 상자도 그린다(예외가 나면 같은 호출의 다음 그림까지 멈춘다). 유스케이스는 세 줄을 모두 그린다. 8자리 · 이름 색 (#12 코멘트)
+  const more = { blank1: ":;\n:next;", blank2: ":   ;\n:next;", blank3: 'usecase " " as U\nactor A\nA --> U', blank4: "if (\\n) then\n:no;\nendif", blank5: 'usecase "\\n" as U\nactor A\nA --> U',
+    uc3: 'usecase "UC1\\nline2\\nline3" as U\nactor A\nA --> U', col2: 'rectangle "black" as a #Black\nrectangle "teal" as b #Teal\nrectangle "blue8" as c #DCE7F8FF\nrectangle "gray8" as d #EEEEEEFF\nactor A\nA --> a' };
+  let err = ""; try { await render(Object.entries(more).map(([name, s]) => ({ name, source: "@startuml\n" + s + "\n@enduml" })), { outDir: dir, pptx: path.join(dir, "more.pptx"), png: true, layout: "builtin" }); } catch (e) { err = e.message.trim(); }
+  check(!err, "blank text boxes do not stop the render " + err);
+  if (!err) {
+    check(Object.keys(more).every(n => !/Infinity|NaN|undefined/.test(svg(n))) && has("blank1", ["next"]), "blank text boxes have finite sizes");
+    const mx = Object.entries(unzipSync(fs.readFileSync(path.join(dir, "more.pptx")))).filter(([k]) => /slides\/slide\d+\.xml$/.test(k)).map(([, v]) => strFromU8(v)).join("");
+    check((mx.match(/<p:txBody>[\s\S]*?<\/p:txBody>/g) || []).every(b => b.includes("<a:p>") || b.includes("<a:p ")), "pptx: every text body has a paragraph");
+    check(has("uc3", ["UC1", "line2", "line3"]), "use case shows all three lines");
+    const w2 = { black: "#ECEEF1", teal: "#E7F4EC", blue8: "#DCE7F8", gray8: "#ECEEF1" }, b2 = Object.entries(w2).filter(([t, w]) => fill("col2", t) !== w).map(([t, w]) => t + " " + fill("col2", t) + " (want " + w + ")");
+    check(!b2.length, "8-digit and named fill colors " + b2.join(", "));
+  }
   if (expect === "plantuml") { await render([{ name: "pu", source: src.col }], { outDir: dir, pptx: null, png: false, layout });
     check(fill("pu", "model white") === "#FFFFFF" && fill("pu", "gray") === "#ECEEF1" && fill("pu", "red") === "#F9ECE7" && fill("pu", "model none") === "#F0EBFA" && fill("pu", "uc gray") === "#ECEEF1", "PlantUML layout: same fill colors");
     await render([{ name: "note", source: "@startuml\nclass Order\nnote right of Order : memo\n@enduml" }], { outDir: dir, pptx: null, png: false, layout });

@@ -20,6 +20,7 @@ export function parse(src) {
       if (brace && k === "rectangle") { const c = { id: alias, label: flat(label), nodes: [] }; P.clusters.push(c); stack.push(c); continue; }
       const [nm, sub] = splitName(label);
       P.parts[alias] = { kind: k, name: nm, sub, col: col || null }; P.order.push(alias);
+      if (k === "usecase") P.parts[alias].text = label.replace(/\\n/g, "\n");  // 타원은 작은 글이 없어 모든 줄을 그대로 그린다(layout.js ovalLines)
       if (stack.length) stack[stack.length - 1].nodes.push(alias);
       continue;
     }
