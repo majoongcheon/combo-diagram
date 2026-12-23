@@ -279,7 +279,7 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 ## Tested
 
-Every pull request runs `npm test` on macOS, Linux and Windows with Node 20 and 22 (`.github/workflows/test.yml`).
+Every pull request runs `npm test` on Linux and Windows with Node 20 and 22 (`.github/workflows/test.yml`) and on macOS with Node 22 (`.github/workflows/macos.yml`). GitHub sometimes runs short of macOS runners, so a release does not wait for macOS; its notes say whether macOS was confirmed when it was published.
 
 - **v0.6.1** (2026-12-23): "\n" in decision flows, use cases and labels is no longer printed as characters or dropped, and a fill color given in the .puml is honored (red / orange / yellow = accent, white, gray, blue, green and purple = that color) in both layouts. 81 real diagrams were compared with v0.6.0: only those using "\n" or such colors changed. Also run after installing Java, PlantUML and Graphviz as above on clean Linux containers.
 - **v0.6.0** deck insert: a new 2-slide test deck (a structured slide with a layout placeholder and a flat slide with a `diagram:flow` shape). Only the two slide xml files change; masters, layouts and theme are byte-identical; every connector points at a shape on its slide; no duplicate ids; the group stays inside the slot; the input deck is not overwritten. Also put into a slide-master structured export (slot `primary-exhibit`) and rendered with IeumOffice. Output without `deck` is identical to v0.5.0 inside the pptx (zip time stamps differ).

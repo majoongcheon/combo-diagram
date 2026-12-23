@@ -279,7 +279,7 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 ## 시험한 것
 
-PR 마다 macOS · Linux · Windows 와 Node 20 · 22 에서 `npm test` 를 돌립니다(`.github/workflows/test.yml`).
+PR 마다 Linux · Windows 와 Node 20 · 22 에서(`.github/workflows/test.yml`), macOS 와 Node 22 에서(`.github/workflows/macos.yml`) `npm test` 를 돌립니다. GitHub 의 macOS 실행기는 부족할 때가 있어 Release 는 macOS 를 기다리지 않으며, 게시할 때 macOS 를 확인했는지 Release 설명에 적습니다.
 
 - **v0.6.1** (2026-12-23): 판정 그림 · 유스케이스 · 선 글의 「\n」 이 글자로 찍히거나 빠지던 것, .puml 에서 상자에 준 색이 무시되던 것을 두 배치 모두에서 고쳤습니다(붉은 · 주황 · 노란 계열 = 강조, 흰 · 회 · 파랑 · 초록 · 보라 = 그 색). 실제 그림 81개를 v0.6.0 과 견줘 「\n」 이나 그런 색을 쓴 그림만 달라진 것을 확인했습니다. 위 안내대로 Java · PlantUML · Graphviz 를 설치한 깨끗한 Linux 컨테이너에서도 시험했습니다.
 - **v0.6.0** 덱에 넣기: 새로 만든 2쪽 시험 덱(레이아웃 자리표시자가 있는 structured 쪽, `diagram:flow` 도형이 있는 flat 쪽). 바뀐 파일은 두 쪽 xml 뿐이고 마스터 · 레이아웃 · 테마는 바이트까지 같음, 연결선이 모두 같은 쪽 도형을 가리킴, id 겹침 없음, 자리 안에 들어감, 원본 덱을 덮어쓰지 않음. slide-master structured 덱(자리 `primary-exhibit`)에도 넣어 IeumOffice 로 렌더했습니다. `deck` 없이 만든 pptx 는 v0.5.0 과 내용이 같습니다(zip 시각만 다름).

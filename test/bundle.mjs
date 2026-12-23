@@ -1,5 +1,5 @@
 // 구조에서의 위치: 시험 전용. 배포 zip 을 빈 폴더에 풀어 놓은 곳에서 git · npm ci 없이(Node 만으로)
-// bin/cli.js 와 bin/mcp.js 가 실제로 도는지 본다. .github/workflows/release.yml 의 verify 작업(3 OS · Node 20/22)과
+// bin/cli.js 와 bin/mcp.js 가 실제로 도는지 본다. .github/workflows/release.yml 의 verify 작업(Linux · Windows, Node 20/22) · macos.yml 과
 // README 의 오프라인 자체 시험이 부른다. zip 에는 bin · src · node_modules · examples/*.puml · test 가 들어 있다.
 import fs from "fs"; import os from "os"; import path from "path"; import { spawn, spawnSync } from "child_process"; import { fileURLToPath } from "url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
