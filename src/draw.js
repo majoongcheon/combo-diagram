@@ -4,7 +4,8 @@ import { C, nodeCol, zoneCol, NODE_W, DIAMOND } from "./style.js";
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const f2 = v => Math.round(v * 100) / 100;
 // 연결점 좌표: 0 위 · 1 왼쪽 · 2 아래 · 3 오른쪽 (PowerPoint 사각형 · 마름모의 연결점 순서)
-export const site = (b, i) => [[b.x + b.w / 2, b.y], [b.x, b.y + b.h / 2], [b.x + b.w / 2, b.y + b.h], [b.x + b.w, b.y + b.h / 2]][i];
+// b.at[i] 가 있으면 그 변의 가운데 대신 그 비율 자리에 붙인다(다른 도구의 SVG 에서 한 변에 선이 여럿 닿을 때)
+export const site = (b, i) => { const t = b.at?.[i] ?? 0.5; return [[b.x + b.w * t, b.y], [b.x, b.y + b.h * t], [b.x + b.w * t, b.y + b.h], [b.x + b.w, b.y + b.h * t]][i]; };
 export function connPoints(S, E, orient, type, n = 12, adj = 0.5) {
   // 연결선 모양을 점 목록으로(겹침 검사 · 글 위치용). orient: 'h' 가로로 나가는 선, 'v' 세로로 나가는 선
   if (type === "straight") return [S, E];
@@ -73,6 +74,15 @@ export class D {
         if (op.shape === "rect") o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="2" fill="' + C.INK + '"/>');
         else { o.push('<ellipse cx="' + f2(x + w / 2) + '" cy="' + f2(y + h / 2) + '" rx="' + f2(w / 2) + '" ry="' + f2(h / 2) + '" fill="' + (op.ring ? C.WHITE : C.INK) + '" stroke="' + C.INK + '" stroke-width="1.2"/>');
           if (op.ring) o.push('<ellipse cx="' + f2(x + w / 2) + '" cy="' + f2(y + h / 2) + '" rx="' + f2(w * 0.3) + '" ry="' + f2(h * 0.3) + '" fill="' + C.INK + '"/>'); }
+      } else if (op.k === "image") {
+        // 도형으로 읽지 못한 SVG(svg-import.js): 원본을 그림 그대로 넣는다. <image> 안의 SVG 는 스크립트 · 바깥 파일을 불러오지 않는다
+        o.push('<image x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" href="data:image/svg+xml;base64,' + Buffer.from(op.src, "utf8").toString("base64") + '"/>');
+      } else if (op.k === "slice") {
+        const r = w / 2, p = a => [x + r + r * Math.cos(a * Math.PI / 180), y + r + r * Math.sin(a * Math.PI / 180)].map(f2).join(",");
+        if (op.full) o.push('<circle cx="' + f2(x + r) + '" cy="' + f2(y + r) + '" r="' + f2(r) + '" fill="' + op.fill + '"' + (op.line ? ' stroke="' + op.line + '" stroke-width="1.5"' : "") + "/>");
+        else o.push('<path d="M ' + f2(x + r) + "," + f2(y + r) + " L " + p(op.st) + " A " + f2(r) + " " + f2(r) + " 0 " + ((op.en - op.st + 360) % 360 > 180 ? 1 : 0) + " 1 " + p(op.en) + ' Z" fill="' + op.fill + '"' + (op.line ? ' stroke="' + op.line + '" stroke-width="1.5"' : "") + "/>");
+      } else if (op.k === "key") {
+        o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" fill="' + op.fill + '" stroke="' + C.SOFT + '" stroke-width="0.8"/>' + T(op.tx, op.ty, op.t, C.INK, op.size));
       } else if (op.k === "poly") {
         o.push('<polygon points="' + op.pts.map(p => p.map(f2).join(",")).join(" ") + '" fill="' + op.color + '"/>');
       } else if (op.k === "frame") {

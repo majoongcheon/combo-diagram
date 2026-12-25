@@ -95,7 +95,7 @@ PlantUML 배치를 기본으로 하려면 `"args"` 옆에 `"env": { "COMBO_LAYOU
 
 | 도구 | 하는 일 |
 |---|---|
-| `render_diagram` | PlantUML 글 · .puml 파일 · PlantUML 이 내보낸 .svg → SVG · PNG · pptx 하나(그림마다 한 쪽)와 검사 보고 |
+| `render_diagram` | PlantUML 글 · .puml 파일 · .svg 파일(PlantUML · Graphviz · Mermaid · draw.io · DDBM) → SVG · PNG · pptx 하나(그림마다 한 쪽)와 검사 보고 |
 | `diagram_guide` | 짧은 문법과 그리기 규칙(필요할 때만 읽음) |
 
 ## 명령줄 (CLI)
@@ -195,6 +195,8 @@ JSON 예: `{ "ink": "#00143A", "link": "#1457A8", "accent": "#C2410C", "user_fil
 - 묶음째로 고르면 그림 전체를 옮기거나 글꼴 · 글자 크기를 한 번에 바꿀 수 있습니다.
 - 상자를 옮기려면 먼저 **그룹 해제를 한 번** 합니다. 그 뒤 상자를 끌면 딸린 글과 붙은 선이 함께 옵니다. 해제하지 않고 안을 끌면 도형 하나만 떨어져 나옵니다.
 - 선 가운데의 글과 구역 이름은 따로 놓인 글이라 따라오지 않습니다.
+- **SVG 입력에서 한 변에 선이 여럿 닿는 상자**는 안 보이는 밑받침(`Anchor …`, 연결점을 더한 도형)과 보이는 상자를 묶은 것입니다. 선은 밑받침에 붙어 있으니 묶음째 옮깁니다. 묶음 안의 상자만 끌면 상자가 선에서 떨어집니다(`Ctrl+Z`).
+- **원 그래프**(SVG 입력)는 조각이 PowerPoint 원형 도형이라 각도를 끌어 비율을 바꿀 수 있습니다. 퍼센트 글은 따로라 직접 고칩니다.
 
 ## PlantUML 배치와 SVG 입력
 
@@ -218,7 +220,7 @@ combo-diagram 이 직접 배치하는 그림은 순서 · 유스케이스 · 구
 ### combo-diagram 이 검사하는 것
 
 .puml 과 SVG 입력 모두 같습니다.
-- 슬라이드 면적의 0.55 미만인 채움 · 7pt 미만 글자 · 상자를 넘는 글(글꼴 파일로 잼) · 꼬리표 겹침 · 선 글 겹침 · 상자를 덮는 선 글 · 붙지 않은 선 · 읽지 못한 줄(지원하지 않는 문법) · 글꼴에 없는 글자 · 근사(`approximation`, SVG 입력).
+- 슬라이드 면적의 0.55 미만인 채움 · 7pt 미만 글자 · 상자를 넘는 글(글꼴 파일로 잼) · 꼬리표 겹침 · 선 글 겹침 · 상자를 덮는 선 글 · 붙지 않은 선 · 읽지 못한 줄(지원하지 않는 문법) · 글꼴에 없는 글자 · 근사 · 짐작 · 그림(`approximation` · `guessed` · `picture`, SVG 입력).
 - 검사하지 않는 것: 화살표 · 내용이 원본과 맞는지, 낱말로 고른 색이 맞는지 — PNG 를 한 번 보고 원본과 대조합니다.
 
 ### PlantUML 로 먼저 설계 (설정)
@@ -252,6 +254,58 @@ node bin/cli.js a.svg --out DIR --pptx slides.pptx          # combo-diagram → 
 MCP 는 `render_diagram` 의 `files: ["/abs/a.svg"]` 에 경로를 주거나 `diagrams: [{name, svg: "<svg…"}]` 에 글을 줍니다.
 
 보고의 `approximation:` 줄은 근사한 것입니다 — 속 빈 화살촉(상속 · 집합)은 PowerPoint 에서 채워진 촉, 왕복 · 반복 선은 붙는 연결선 대신 PlantUML 경로. 채움이 낮으면 PlantUML 배치가 길쭉한 것이니 `left to right direction` 을 넣거나 빼고 다시 내보냅니다.
+
+### 다른 도구의 SVG
+
+SVG 는 그림의 표준이라 「이 선이 A 와 B 를 잇는다」를 적는 정해진 자리가 없습니다. 도구마다 다른 곳에 적으므로, 도구별로 읽은 뒤 모두 같은 스타일로 다시 그립니다.
+
+| SVG 를 만든 도구 | 관계를 읽는 곳 | 참고 |
+|---|---|---|
+| PlantUML | 선의 `data-entity-1/2` | 전과 같음 |
+| Graphviz(`dot -Tsvg`) | 선마다의 `<title>a->b</title>` | |
+| Mermaid(10.9 · 11.17 · 13.0 으로 시험) | 선 id · `data-ast` | 흐름 · class · 상태 · ERD. 순서 그림은 짐작, 원 그래프는 조각 · 범례 · 글자가 따로인 도형, 그 밖의 차트는 그림 그대로 |
+| draw.io | SVG 안에 든 원본 자료 | 내보낼 때 **Include a copy of my diagram(내 다이어그램 사본 포함)** 을 켭니다. 첫 쪽만 읽고 아이콘은 빠짐 |
+| DDBM | SVG 안의 `abc:diagram` 자료 | |
+| 그 밖 | 도형 모양만 | 보고에 `guessed:` 로 나오니 PNG 를 원본과 견줍니다. 상자와 선을 못 찾으면 `picture:` 로 그림 그대로 넣고, 이때는 도형으로 고칠 수 없습니다 |
+
+위치와 선의 길은 SVG 에 있으면 원본대로 둡니다. 원본에서 상자에 붙지 않은 선은 붙이지 않고 보고에 적습니다.
+
+#### 바로 그릴 수 있는 SVG 와 그렇지 않은 SVG
+
+**SVG 파일을 그대로 가져와 상자 · 선 · 조각을 읽는 경우**
+
+- PlantUML(`-tsvg`), Graphviz(`dot -Tsvg`)
+- Mermaid 의 흐름 · class · 상태 · ERD · 원 그래프
+- draw.io: **Include a copy of my diagram** 을 켜고 내보낸 SVG
+- DDBM: `abc:diagram` 자료가 든 SVG
+- 그 밖의 도구: 호(arc)로 그린 부채꼴 원 그래프
+
+**그 밖의 방식은 제대로 읽지 못할 수 있습니다.** 도형 모양으로 짐작(`guessed:`)하거나 그림 한 장(`picture:`)으로 넣으며, 이름 · 선 끝이 틀리거나 빠질 수 있습니다. 원본 PNG 와 꼭 견주어 보세요.
+
+- 원본 자료 없이 내보낸 draw.io · DDBM(보고의 `source missing:` 줄에 다시 내보내는 방법이 나옵니다)
+- 곡선(Bezier)으로 그린 원 그래프, 도넛 그래프, 막대 · 선 등 다른 차트
+- Visio · Figma · Visual Paradigm 등 표본이 없어 시험하지 못한 도구
+- 글자를 윤곽선(path)으로 바꿔 저장한 SVG 는 글을 읽을 수 없습니다
+
+### 알려진 한계와 오류 (고치려는 사람 · AI 용)
+
+아래는 2026-12-25 기준입니다. 고칠 때는 `test/smoke.mjs` 에 기대값을 손으로 센 작은 SVG 를 먼저 더하고 `npm test` 로 확인합니다.
+
+| 나타나는 일 | 까닭 | 코드 |
+|---|---|---|
+| `guessed:` — 이름 · 선 끝이 틀림, 글이 상자를 넘음 | 모르는 도구(Mermaid 순서 그림 포함)는 도형 모양만 보고 읽음 | `src/svg-import.js` `guess` |
+| `picture:` — 도형으로 고칠 수 없음. HTML 글(`foreignObject`)이 PNG · pptx 에서 빠짐 | 상자 · 선을 못 찾음 | `fromSvg` |
+| `source missing:` | 원본 자료 없이 내보낸 draw.io · DDBM. 흔적으로 알아보므로 못 알아보는 판이 있을 수 있음 | `missingSource` |
+| draw.io · DDBM 의 둘째 쪽부터 없음, draw.io 아이콘 없음 | 첫 쪽의 상자 · 선만 읽음 | `drawio` · `ddbm` |
+| 선끼리 가로지름 | 원본 배치를 그대로 씀 | — |
+| 마름모 · 타원에 닿는 여러 선이 한 점에 모임 | 연결점 더하기는 사각 상자 · 칸 상자만 | `src/plantuml-svg.js` `finish` |
+| 붙지 않고 선 모양만 남은 선(상자를 옮겨도 안 따라옴) | 같은 두 상자 사이에 선이 둘 이상, 자기에게 돌아오는 선, 붙이면 상자를 가로지르는 선, 원본에서 상자에 닿지 않은 선 | `finish` · `src/layout.js` `connector` |
+| 상속 · 집합의 속 빈 화살촉이 채워짐 | PowerPoint 선 끝 모양의 한계 | `src/pptx.js` |
+| 원 그래프가 짐작 · 그림이 됨 | 곡선(Bezier)으로 그림, 도넛, 부채꼴 밖의 다른 도형이 섞임 | `pie` · `sector` |
+| 원 그래프 색이 원본보다 진함 | 조각의 투명도(`opacity`)는 옮기지 않음 | `pie` |
+| 색이 빠지거나 다름 | `hsl()` 등 읽지 않는 색 표기, `color-mix()` 는 그림 · 원 그래프에서만 풂 | `color` · `plain` |
+
+PlantUML SVG 는 전부터의 결과를 바꾸지 않으려고 연결점 더하기 대상에서 뺐습니다(`opt.ports` · `opt.generic`). Visio · Figma · Visual Paradigm 의 SVG 는 표본이 없어 시험하지 않았습니다.
 
 ### PlantUML 설치
 
@@ -293,6 +347,7 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 PR 마다 Linux · Windows 와 Node 20 · 22 에서(`.github/workflows/test.yml`), macOS 와 Node 22 에서(`.github/workflows/macos.yml`) `npm test` 를 돌립니다. GitHub 의 macOS 실행기는 부족할 때가 있어 Release 는 macOS 를 기다리지 않으며, 게시할 때 macOS 를 확인했는지 Release 설명에 적습니다.
 
+- **다른 도구의 SVG** (2026-12-25, 아직 새 판 번호 없음): Windows 11 Node 26 과 Linux 컨테이너 Node 22 에서 `npm test`. Graphviz · Mermaid(10.9 · 11.17 · 13.0) · draw.io · DDBM 표본 38장을 그리고, PlantUML 그림 25개(내장 배치)는 v0.8.0 과 같고 SVG 입력 16개 중 14개가 같음(다른 2개는 그리는 순서만). PowerPoint 에서 열어 상자를 옮기면 선이 따라오고, 그룹을 한 번 풀어도 유지되고, 더한 연결점에 선을 다시 붙이고, 원 그래프 각도를 바꿀 수 있음을 확인.
 - **v0.8.0** (2026-12-23): pptx 묶음을 「전체 묶음 안에 상자 단위 묶음」으로 바꾸고, ERD 의 관계 수 · 키 표시 · 두 줄 이름을 그립니다. 시험용 ERD 에서 관계 수를 원문과 맞춰 보고, 실제 그림을 v0.7.0 과 견줬습니다. 만든 pptx(ERD 3쪽 · 구성 그림 1쪽)를 PowerPoint 에서 열어 전체 묶음을 풀고 상자를 끌었을 때 딸린 글과 선이 함께 오는 것을 확인했습니다.
 - **v0.7.0** (2026-12-23): 긴 흐름 접기를 더하고, 판정에서 나온 선이 마름모에서 떨어져 시작하던 것과 한글 그림에서 `yes` 갈래가 옆으로 가던 것을 고쳤습니다. 실제 그림 106개를 v0.6.1 과 견줘 달라진 그림이 접은 것과 선 끝을 고친 것뿐인지 확인했습니다. PowerPoint 에서 직접 열어 보지는 않았습니다.
 - **v0.6.1** (2026-12-23): 판정 그림 · 유스케이스 · 선 글의 「\n」 이 글자로 찍히거나 빠지던 것, .puml 에서 상자에 준 색이 무시되던 것을 두 배치 모두에서 고쳤습니다(붉은 · 주황 · 노란 계열 = 강조, 흰 · 회 · 파랑 · 초록 · 보라 = 그 색). 실제 그림 81개를 v0.6.0 과 견줘 「\n」 이나 그런 색을 쓴 그림만 달라진 것을 확인했습니다. 위 안내대로 Java · PlantUML · Graphviz 를 설치한 깨끗한 Linux 컨테이너에서도 시험했습니다.
@@ -301,7 +356,7 @@ PR 마다 Linux · Windows 와 Node 20 · 22 에서(`.github/workflows/test.yml`
 - **v0.4.0** `--layout plantuml`(PlantUML 1.2026.10, Windows 11): 예제 6개(PlantUML 배치 4 · 순서 그림 내장 2). PlantUML 이 없거나 문법 오류면 내장 배치로 그리고 보고에 적음. 기본 출력은 v0.3.0 과 20개 입력(71 파일) 바이트까지 같음.
 - **PlantUML SVG 입력**(1.2026.10): class · 상태 · ERD · 활동(구획 · while · fork) · 마인드맵 — 상자와 붙은 선의 수를 .puml 과 견주고 pptx 를 IeumOffice 로 렌더했습니다.
 - **MCP(stdio)**(Windows 11, Node 26): initialize · tools/list · tools/call 반복, pptx 를 python-pptx 로 열기.
-- **아직 시험하지 않음**: PowerPoint 에서 직접 열기, Claude Desktop.
+- **아직 시험하지 않음**: Claude Desktop, macOS 의 PowerPoint.
 
 ## 출처
 

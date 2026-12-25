@@ -2,7 +2,7 @@
 import fs from "fs"; import path from "path"; import { createRequire } from "module";
 import { parse, parseActivity, isActivity } from "./parse.js";
 import { seqDiagram, graphDiagram } from "./layout.js";
-import { fromPlantumlSvg } from "./plantuml-svg.js";
+import { fromSvg as importSvg, NAMES } from "./svg-import.js";
 import { findPlantuml, runPlantuml, toPlantuml } from "./plantuml-run.js";
 import { buildPptx, growPt } from "./pptx.js";
 import { resolveFont, fontsCovering } from "./font.js";
@@ -46,7 +46,7 @@ function checks(d, tw, scale) {
   }
   // 줄바꿈 표시가 글자로 남았는지(상자 · 선 글 · 메모 모두). 2026-12-23: 판정 그림에서 그대로 찍혔는데 보고에 나오지 않았다
   for (const o of d.ops) for (const t of [o.title, o.sub, o.t, o.tab, ...(o.lines || []), ...(o.rows || []).map(r => r.t)]) if (t && t.includes("\\n")) out.push('literal "\\n" left in the text: "' + t + '".');
-  if (d.routes) out.push(d.routes + (d.imported ? " line(s) kept as PlantUML paths (round trips, loops, or a glued connector would cross a box)" : " line(s) kept as free paths (a glued connector would cross another box)") + "; they will not follow boxes you move in PowerPoint.");
+  if (d.routes) out.push(d.routes + (d.imported ? " line(s) kept as " + (d.from ? "original" : "PlantUML") + " paths (round trips, loops, or a glued connector would cross a box)" : " line(s) kept as free paths (a glued connector would cross another box)") + "; they will not follow boxes you move in PowerPoint.");
   return [...new Set(out)];
 }
 
@@ -89,27 +89,37 @@ async function renderOne(inputs, opt = {}) {
   report.push("combo-diagram " + VERSION + " · layout: " + layout + note, "font: " + F.name + " (" + F.src + ")");
   if (pal.note) report.push(pal.note + (typo.font ? "; font_family " + typo.font : "") + (typo.minPt ? "; diagram text " + typo.minPt + "-" + typo.maxPt + " pt" : ""));
   if (deckErr) report.push(deckErr);
-  const fromSvg = (name, title, source, pre = [], auto = false) => {
+  const fromSvg = async (name, title, source, pre = [], auto = false) => {
     // PlantUML 이 그린 SVG: 배치는 그대로, 스타일만 combo 로
-    const r = fromPlantumlSvg(source, tw, rich, { lines: o.lines }), d = r.d;
+    // 다른 도구(Graphviz · Mermaid · draw.io · DDBM)의 SVG 도 받는다. 모르는 SVG 는 짐작하거나 그림 그대로 넣고, 그렇다고 알린다
+    const r = importSvg(source, tw, rich, { lines: o.lines }), d = r.d, pu = r.from === "plantuml", tool = NAMES[r.from];
+    if (r.picture) {
+      const m = await resvg(), fb = F.files.map(f => fs.readFileSync(f)), v = new m.Resvg(d.ops[0].src, { font: { fontBuffers: fb, defaultFontFamily: F.name, sansSerifFamily: F.name }, fitTo: { mode: "width", value: 1600 }, background: "white" }), img = v.render();
+      d.ops[0].png = img.asPng(); img.free(); v.free();
+    }
     const svg = d.svg(F.name, tw), svgPath = path.join(o.outDir, name + ".svg");
     fs.writeFileSync(svgPath, svg); files.push(svgPath);
     const sc = Math.min(885 / d.w, 432 / d.h), fill = (d.w * sc) * (d.h * sc) / (885 * 432);
     const slideSc = o.size === "grow" ? growPt(d, o.minPt) : sc;
     // 덱에 넣을 때는 자리 크기로 글자 pt 를 따로 재므로, 16:9 단독 쪽 기준의 글자 크기 · 채움 검사는 하지 않는다(피클 #9 의견)
-    const warn = pre.concat(checks(d, tw, o.deck ? Infinity : slideSc), r.warn.map(w => "approximation: " + w));
+    const warn = pre.concat(r.picture ? [] : checks(d, tw, o.deck ? Infinity : slideSc), r.warn.map(w => "approximation: " + w));
+    if (r.guess) warn.unshift("guessed: " + tool + " - boxes and lines were read from shapes only, so names and line ends may be wrong. Compare the PNG with the original.");
+    if (r.picture) warn.unshift("picture: " + tool + " - no boxes and lines could be read; the SVG is placed as a picture and cannot be edited as shapes." + (r.html ? " Its HTML text (foreignObject) is missing in the PNG and pptx." : ""));
     if (fill < FILL_MIN && o.size !== "grow" && !o.deck) warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): " + (r.type === "ACTIVITY"
       ? "the flow is " + (d.h > d.w ? "tall" : "wide") + ". " + (pre.some(w => w.startsWith("direction:")) ? "S" : "Add 'left to right direction' (" + (auto ? "drawn by the built-in layout" : "with .puml input and the built-in layout") + "), s") + "plit the flow, or use --size grow."
+      : !pu ? "the layout comes from the original SVG; change the direction there and export it again, split the diagram, or use --size grow."
       : "the layout comes from PlantUML; " + (d.h > d.w ? "add" : "remove") + " 'left to right direction' in the .puml and " + (auto ? "render" : "export the SVG") + " again, split the diagram, or use --size grow."));
-    report.push("[" + name + "] plantuml-svg " + r.type + ", " + r.boxes + " box(es), " + r.glued + " glued line(s), " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
+    if (r.hint) warn.unshift("source missing: " + r.hint);
+    report.push("[" + name + "] " + (pu ? "plantuml-svg " + r.type : "svg from " + tool + (r.guess ? " (guessed)" : r.picture ? " (picture)" : "")) + ", " + r.boxes + " box(es), " + r.glued + " glued line(s), " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
     for (const w of warn) report.push("  - " + w);
-    made.push({ name, title, d, svg, warn });
+    // 그림 안의 그림(SVG)에는 resvg 가 글꼴을 주지 않아 글이 빠진다 → PNG 를 만들 때는 위에서 그린 PNG 를 쓴다
+    made.push({ name, title, d, svg: r.picture ? svg.replace(/data:image\/svg\+xml;base64,[^"]*/, () => "data:image/png;base64," + Buffer.from(d.ops[0].png).toString("base64")) : svg, warn });
   };
   for (const inp of inputs) {
     let { name, source } = inp;
-    if (/^\s*(<\?xml[\s\S]*?\?>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(source)) {
+    if (/^\s*(?:<\?[\s\S]*?\?>\s*|<!--[\s\S]*?-->\s*|<!DOCTYPE[^>\[]*(?:\[[\s\S]*?\]\s*)?>\s*)*<svg[\s>]/i.test(source)) {
       if (inp.path && path.resolve(inp.path) === path.resolve(o.outDir, name + ".svg")) name += "_combo";
-      fromSvg(name, inp.title || name, source);
+      await fromSvg(name, inp.title || name, source);
       continue;
     }
     let pre = [];
@@ -126,7 +136,7 @@ async function renderOne(inputs, opt = {}) {
       const t = toPlantuml(src, F.name), r = runPlantuml(pu, t.s, t.off);
       // PlantUML 이 순서 그림으로 읽은 것(participant 선언 없이 A -> B 만)은 내장 배치로: 순서 그림 SVG 가져오기는 지원하지 않는다
       if (r.svg && /class="participant/.test(r.svg)) pre = ["PlantUML reads this as a sequence diagram; built-in layout used. Declare the participants (actor / participant) to get the built-in sequence layout."];
-      else if (r.svg) { fs.writeFileSync(path.join(o.outDir, name + ".plantuml.svg"), r.svg); fromSvg(name, parse(source).title || name, r.svg, pre, true); continue; }
+      else if (r.svg) { fs.writeFileSync(path.join(o.outDir, name + ".plantuml.svg"), r.svg); await fromSvg(name, parse(source).title || name, r.svg, pre, true); continue; }
       else pre = ["PlantUML layout failed, built-in layout used: " + r.error];
     }
     const P = isActivity(source) ? parseActivity(source, HANGUL.test(source) ? "예" : "yes") : parse(source);
@@ -185,6 +195,6 @@ async function renderOne(inputs, opt = {}) {
   }
   report.push("files: " + files.join(", "));
   const ok = made.every(m => !m.warn.length);
-  report.push(ok ? "All checks passed. Look at the PNG once to confirm arrow directions match the source." : "Fix the warnings above by editing the .puml and rendering again (for PlantUML SVG input: edit the .puml, export the SVG again; 'approximation' lines are information only).");
+  report.push(ok ? "All checks passed. Look at the PNG once to confirm arrow directions match the source." : "Fix the warnings above by editing the .puml and rendering again (for SVG input: edit the original, export the SVG again; 'approximation' lines are information only).");
   return { ok, files, report: report.join("\n"), diagrams: made.map(m => ({ name: m.name, warnings: m.warn })) };
 }
