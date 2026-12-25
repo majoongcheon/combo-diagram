@@ -237,7 +237,7 @@ combo-diagram 이 직접 배치하는 그림은 순서 · 유스케이스 · 구
 - 순서 그림은 내장 배치를 씁니다(모양이 같고 글자 간격을 맞춰 둠). 나머지는 모두 PlantUML 로 보내 PlantUML 문법을 다 쓸 수 있습니다(class · 상태 · package · 반복 · 구획 등).
 - PlantUML 을 찾는 순서: `PLANTUML_JAR` → `PLANTUML_HOME/plantuml.jar` → `%LOCALAPPDATA%/Programs/PlantUML/plantuml.jar` → `/usr/share/plantuml/plantuml.jar`, `/usr/share/java/plantuml.jar`(Linux 패키지) → `/opt/homebrew` 또는 `/usr/local` 의 `opt/plantuml/libexec/plantuml.jar`(macOS Homebrew) → PATH 의 `plantuml` 명령(Debian 의 1.2020 처럼 `-version` 이 0 이 아닌 코드로 끝나는 옛 판도 받음).
 - Java 를 찾는 순서: `JAVA` → jar 옆의 `jre/` → `JAVA_HOME` → PATH 의 `java`. Graphviz 는 `GRAPHVIZ_DOT`(Windows 는 기본 설치 경로도 봄).
-- PlantUML 이 없거나 오류를 내면 내장 배치로 그리고 보고에 까닭(PlantUML 오류 줄)을 적습니다. 보고 첫 줄에 판 번호와 어떤 배치를 썼는지 나옵니다(`combo-diagram 0.6.1 · layout: plantuml`).
+- PlantUML 이 없거나 오류를 내면 내장 배치로 그리고 보고에 까닭(PlantUML 오류 줄)을 적습니다. 보고 첫 줄에 판 번호와 어떤 배치를 썼는지 나옵니다(`combo-diagram 0.9.0 · layout: plantuml`).
 - PlantUML SVG 는 결과 옆에 `<이름>.plantuml.svg` 로 남깁니다. `title` 은 그림이 아니라 슬라이드 제목이 됩니다. .puml 에 준 색(`#FBEAE5`, `<<#EEEEEE>>`)은 combo 스타일로 옮깁니다.
 - PC 밖으로 아무것도 보내지 않습니다(PlantUML 은 PC 안에서 실행, 온라인 서버를 쓰지 않음).
 
@@ -257,7 +257,7 @@ MCP 는 `render_diagram` 의 `files: ["/abs/a.svg"]` 에 경로를 주거나 `di
 
 ### 다른 도구의 SVG
 
-SVG 는 그림의 표준이라 「이 선이 A 와 B 를 잇는다」를 적는 정해진 자리가 없습니다. 도구마다 다른 곳에 적으므로, 도구별로 읽은 뒤 모두 같은 스타일로 다시 그립니다.
+*v0.9.0 부터.* SVG 는 그림의 표준이라 「이 선이 A 와 B 를 잇는다」를 적는 정해진 자리가 없습니다. 도구마다 다른 곳에 적으므로, 도구별로 읽은 뒤 모두 같은 스타일로 다시 그립니다.
 
 | SVG 를 만든 도구 | 관계를 읽는 곳 | 참고 |
 |---|---|---|
@@ -349,8 +349,8 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 PR 마다 Linux · Windows 와 Node 20 · 22 에서(`.github/workflows/test.yml`), macOS 와 Node 22 에서(`.github/workflows/macos.yml`) `npm test` 를 돌립니다. GitHub 의 macOS 실행기는 부족할 때가 있어 Release 는 macOS 를 기다리지 않으며, 게시할 때 macOS 를 확인했는지 Release 설명에 적습니다.
 
-- **다른 도구의 SVG** (2026-12-25, 아직 새 판 번호 없음): Windows 11 Node 26 과 Linux 컨테이너 Node 22 에서 `npm test`. Graphviz · Mermaid(10.9 · 11.17 · 13.0) · draw.io · `abc:diagram` SVG 표본 38장을 그리고, PlantUML 그림 25개(내장 배치)는 v0.8.0 과 같고 SVG 입력 16개 중 14개가 같음(다른 2개는 그리는 순서만). PowerPoint 에서 열어 상자를 옮기면 선이 따라오고, 그룹을 한 번 풀어도 유지되고, 더한 연결점에 선을 다시 붙이고, 원 그래프 각도를 바꿀 수 있음을 확인.
-- **칸 상자 · 순서 그림 모양** (2026-12-25): SVG · PlantUML 배치 입력에서 내용 줄이 있는 칸 상자(class · ERD · 상태 · 객체)는 제목칸에만 색을 넣고, `abc:diagram` 순서 그림의 생명선에는 아래쪽에도 이름 상자를 그립니다. 시험 입력 59개 중 달라진 것은 이 두 종류의 14개입니다.
+- **v0.9.0** 다른 도구의 SVG (2026-12-25): Windows 11 Node 26 과 Linux 컨테이너 Node 22 에서 `npm test`. Graphviz · Mermaid(10.9 · 11.17 · 13.0) · draw.io · `abc:diagram` SVG 표본 38장을 그리고, PlantUML 그림 25개(내장 배치)는 v0.8.0 과 같고 SVG 입력 16개 중 14개가 같음(다른 2개는 그리는 순서만). PowerPoint 에서 열어 상자를 옮기면 선이 따라오고, 그룹을 한 번 풀어도 유지되고, 더한 연결점에 선을 다시 붙이고, 원 그래프 각도를 바꿀 수 있음을 확인.
+- **v0.9.0** 칸 상자 · 순서 그림 모양 (2026-12-25): SVG · PlantUML 배치 입력에서 내용 줄이 있는 칸 상자(class · ERD · 상태 · 객체)는 제목칸에만 색을 넣고, `abc:diagram` 순서 그림의 생명선에는 아래쪽에도 이름 상자를 그립니다. 시험 입력 59개 중 달라진 것은 이 두 종류의 14개입니다.
 - **v0.8.0** (2026-12-23): pptx 묶음을 「전체 묶음 안에 상자 단위 묶음」으로 바꾸고, ERD 의 관계 수 · 키 표시 · 두 줄 이름을 그립니다. 시험용 ERD 에서 관계 수를 원문과 맞춰 보고, 실제 그림을 v0.7.0 과 견줬습니다. 만든 pptx(ERD 3쪽 · 구성 그림 1쪽)를 PowerPoint 에서 열어 전체 묶음을 풀고 상자를 끌었을 때 딸린 글과 선이 함께 오는 것을 확인했습니다.
 - **v0.7.0** (2026-12-23): 긴 흐름 접기를 더하고, 판정에서 나온 선이 마름모에서 떨어져 시작하던 것과 한글 그림에서 `yes` 갈래가 옆으로 가던 것을 고쳤습니다. 실제 그림 106개를 v0.6.1 과 견줘 달라진 그림이 접은 것과 선 끝을 고친 것뿐인지 확인했습니다. PowerPoint 에서 직접 열어 보지는 않았습니다.
 - **v0.6.1** (2026-12-23): 판정 그림 · 유스케이스 · 선 글의 「\n」 이 글자로 찍히거나 빠지던 것, .puml 에서 상자에 준 색이 무시되던 것을 두 배치 모두에서 고쳤습니다(붉은 · 주황 · 노란 계열 = 강조, 흰 · 회 · 파랑 · 초록 · 보라 = 그 색). 실제 그림 81개를 v0.6.0 과 견줘 「\n」 이나 그런 색을 쓴 그림만 달라진 것을 확인했습니다. 위 안내대로 Java · PlantUML · Graphviz 를 설치한 깨끗한 Linux 컨테이너에서도 시험했습니다.

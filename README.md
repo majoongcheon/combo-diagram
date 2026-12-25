@@ -237,7 +237,7 @@ The same for .puml and SVG input:
 - Sequence diagrams keep the built-in layout (same look, tuned text spacing). Every other diagram goes to PlantUML, so any PlantUML syntax works (class, state, package, loops, swimlanes …).
 - PlantUML is found by `PLANTUML_JAR` → `PLANTUML_HOME/plantuml.jar` → `%LOCALAPPDATA%/Programs/PlantUML/plantuml.jar` → `/usr/share/plantuml/plantuml.jar`, `/usr/share/java/plantuml.jar` (Linux packages) → `/opt/homebrew` or `/usr/local` `opt/plantuml/libexec/plantuml.jar` (macOS Homebrew), then a `plantuml` command on PATH (old versions that exit non-zero on `-version`, such as Debian's 1.2020, are accepted).
 - Java is found by `JAVA` → `jre/` next to the jar → `JAVA_HOME` → `java` on PATH. Graphviz: `GRAPHVIZ_DOT` (Windows default path is tried).
-- If PlantUML is missing or reports an error, the built-in layout is used and the report says why (with the PlantUML error line). The first report line shows the version and which layout ran (`combo-diagram 0.6.1 · layout: plantuml`).
+- If PlantUML is missing or reports an error, the built-in layout is used and the report says why (with the PlantUML error line). The first report line shows the version and which layout ran (`combo-diagram 0.9.0 · layout: plantuml`).
 - The PlantUML SVG is kept as `<name>.plantuml.svg` next to the output. `title` becomes the slide title, not part of the picture. Colors given in the .puml (`#FBEAE5`, `<<#EEEEEE>>`) map to combo's styles.
 - Nothing is sent outside the PC (PlantUML runs locally; online servers are not used).
 
@@ -257,7 +257,7 @@ The report lists `approximation:` lines — hollow arrowheads (inheritance, aggr
 
 ### SVG from other tools
 
-SVG is a drawing format: it has no standard place for "this line connects A and B". Each tool writes that elsewhere, so combo-diagram reads each one in its own way and redraws all of them in the same style.
+*Since v0.9.0.* SVG is a drawing format: it has no standard place for "this line connects A and B". Each tool writes that elsewhere, so combo-diagram reads each one in its own way and redraws all of them in the same style.
 
 | SVG from | Where the relations are read | Notes |
 |---|---|---|
@@ -349,8 +349,8 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 Every pull request runs `npm test` on Linux and Windows with Node 20 and 22 (`.github/workflows/test.yml`) and on macOS with Node 22 (`.github/workflows/macos.yml`). GitHub sometimes runs short of macOS runners, so a release does not wait for macOS; its notes say whether macOS was confirmed when it was published.
 
-- **SVG from other tools** (2026-12-25, no release number yet): `npm test` on Windows 11 Node 26 and in a Linux container with Node 22. 38 sample SVGs from Graphviz, Mermaid (10.9, 11.17, 13.0), draw.io and `abc:diagram` SVG; 25 PlantUML sources in the built-in layout are identical to v0.8.0 and 14 of 16 SVG inputs are identical (the other 2 differ only in drawing order). Opened in PowerPoint: boxes move with their lines, also after ungrouping once, lines can be re-attached to the added connection points, and pie angles can be edited.
-- **Compartment boxes and sequence diagrams** (2026-12-25): in SVG / PlantUML-layout input, boxes with rows (class, ERD, state, object) are now colored in the title compartment only, and lifelines of `abc:diagram` sequence diagrams get a name box at the bottom too. Of 59 sample inputs, 14 (those two kinds) render differently from before.
+- **v0.9.0** SVG from other tools (2026-12-25): `npm test` on Windows 11 Node 26 and in a Linux container with Node 22. 38 sample SVGs from Graphviz, Mermaid (10.9, 11.17, 13.0), draw.io and `abc:diagram` SVG; 25 PlantUML sources in the built-in layout are identical to v0.8.0 and 14 of 16 SVG inputs are identical (the other 2 differ only in drawing order). Opened in PowerPoint: boxes move with their lines, also after ungrouping once, lines can be re-attached to the added connection points, and pie angles can be edited.
+- **v0.9.0** compartment boxes and sequence diagrams (2026-12-25): in SVG / PlantUML-layout input, boxes with rows (class, ERD, state, object) are now colored in the title compartment only, and lifelines of `abc:diagram` sequence diagrams get a name box at the bottom too. Of 59 sample inputs, 14 (those two kinds) render differently from before.
 - **v0.8.0** (2026-12-23): pptx diagrams are one outer group holding one unit group per box, and ERDs keep cardinalities, key marks and two-line names. Cardinalities checked against the source of a test ERD, and real diagrams compared with v0.7.0. A generated pptx (three ERDs, one architecture diagram) was opened in PowerPoint: after ungrouping once, a dragged box took its texts and lines along.
 - **v0.7.0** (2026-12-23): folds long flows, and fixes decision arrows that started away from the diamond and `yes` branches drawn to the side in Korean diagrams. 106 real diagrams compared with v0.6.1: only folded diagrams and corrected line ends differ. Not opened in PowerPoint itself.
 - **v0.6.1** (2026-12-23): "\n" in decision flows, use cases and labels is no longer printed as characters or dropped, and a fill color given in the .puml is honored (red / orange / yellow = accent, white, gray, blue, green and purple = that color) in both layouts. 81 real diagrams were compared with v0.6.0: only those using "\n" or such colors changed. Also run after installing Java, PlantUML and Graphviz as above on clean Linux containers.
