@@ -101,10 +101,10 @@ export function drawDiagram(s, d, ox, oy, sc, tw) {
       const [f, st] = op.k === "diamond" ? dia : nodeCol(op.kind);
       unit(op, op.lines.join(" "), () => s.shape({ id: op.id, name: op.lines.join(" "), geom: op.k === "diamond" ? (op.hex ? "flowChartPreparation" : "diamond") : "roundRect", adj: op.k === "oval" ? 0.5 : null, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(NODE_W[op.kind] || 1.2), paras: op.lines.map(t => ({ t, pt: PT(op.size), bold: op.bold !== false, color: C.INK })) }));
     } else if (op.k === "card") {
-      const [f, st] = nodeCol(op.kind), h0 = op.seps[0] || op.h;
+      const [f, st] = nodeCol(op.kind), h0 = op.seps[0] || op.h, band = op.rows.length && op.seps.length, head = band ? (f === C.WHITE ? C.EXT_T : f) : null;
       unit(op, op.title, () => {
-        s.shape({ id: op.sites ? null : op.id, name: op.title, geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(1.2) });
-        s.shape({ name: "Title", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(h0), paras: op.head ? op.head.map(l => ({ t: l.t, pt: PT(l.size), bold: l.main, color: l.main ? C.INK : C.MUTED })) : [{ t: op.title, pt: PT(op.size), bold: true, color: C.INK }], text: { fit: false } });
+        s.shape({ id: op.sites ? null : op.id, name: op.title, geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: band ? C.WHITE : f, line: st, lw: L(1.2) });
+        s.shape({ fill: head, line: band ? st : null, lw: band ? L(1.2) : null, name: "Title", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(h0), paras: op.head ? op.head.map(l => ({ t: l.t, pt: PT(l.size), bold: l.main, color: l.main ? C.INK : C.MUTED })) : [{ t: op.title, pt: PT(op.size), bold: true, color: C.INK }], text: { fit: false } });
         for (const sy of op.seps) s.connector({ S: [X(op.x), Y(op.y + sy)], E: [X(op.x + op.w), Y(op.y + sy)], orient: "h", type: "straight", line: st, lw: L(0.8) });
         for (const r of op.rows) s.shape({ name: "Row", geom: "rect", x0: X(op.x + r.x), y0: Y(op.y + r.y - r.size), w: L(Math.max(10, op.w - r.x - 4)), h: L(r.size * 1.35), paras: [{ t: r.t, pt: PT(r.size), color: C.INK }], text: { align: "start", fit: false, nowrap: true } });
       }, null, true);
