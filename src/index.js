@@ -97,7 +97,7 @@ async function renderOne(inputs, opt = {}) {
   if (deckErr) report.push(deckErr);
   const fromSvg = async (name, title, source, pre = [], auto = false) => {
     // PlantUML 이 그린 SVG: 배치는 그대로, 스타일만 combo 로
-    // 다른 도구(Graphviz · Mermaid · draw.io · DDBM)의 SVG 도 받는다. 모르는 SVG 는 짐작하거나 그림 그대로 넣고, 그렇다고 알린다
+    // 다른 도구(Graphviz · Mermaid · draw.io · abc:diagram 자료가 든 SVG)의 SVG 도 받는다. 모르는 SVG 는 짐작하거나 그림 그대로 넣고, 그렇다고 알린다
     const r = importSvg(source, tw, rich, { lines: o.lines }), d = r.d, pu = r.from === "plantuml", tool = NAMES[r.from];
     if (r.picture) {
       const m = await resvg(), fb = F.files.map(f => fs.readFileSync(f)), v = new m.Resvg(d.ops[0].src, { font: { fontBuffers: fb, defaultFontFamily: F.name, sansSerifFamily: F.name }, fitTo: { mode: "width", value: 1600 }, background: "white" }), img = v.render();

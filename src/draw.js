@@ -64,8 +64,9 @@ export class D {
         if (op.mask) o.push('<rect x="' + f2(lx) + '" y="' + f2(op.y - op.size) + '" width="' + f2(ww) + '" height="' + f2(op.size * 1.35) + '" fill="' + C.WHITE + '"/>');
         o.push(T(op.x, op.y, op.t, op.color, op.size, (op.bold ? 'font-weight="700" ' : "") + 'text-anchor="' + op.anchor + '"'));
       } else if (op.k === "card") {
-        const [fill, st] = nodeCol(op.kind);
-        o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="4" fill="' + fill + '" stroke="' + st + '" stroke-width="1.2"/>');
+        const [fill, st] = nodeCol(op.kind), band = op.rows.length && op.seps.length;   // 칸이 있는 상자는 제목칸에만 색을 넣는다
+        o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="4" fill="' + (band ? C.WHITE : fill) + '" stroke="' + st + '" stroke-width="1.2"/>');
+        if (band) o.push('<path d="M ' + f2(x) + "," + f2(y + op.seps[0]) + " V " + f2(y + 4) + " Q " + f2(x) + "," + f2(y) + " " + f2(x + 4) + "," + f2(y) + " H " + f2(x + w - 4) + " Q " + f2(x + w) + "," + f2(y) + " " + f2(x + w) + "," + f2(y + 4) + " V " + f2(y + op.seps[0]) + ' Z" fill="' + (fill === C.WHITE ? C.EXT_T : fill) + '" stroke="' + st + '" stroke-width="1.2"/>');
         for (const sy of op.seps) o.push('<line x1="' + f2(x) + '" y1="' + f2(y + sy) + '" x2="' + f2(x + w) + '" y2="' + f2(y + sy) + '" stroke="' + st + '" stroke-width="0.8"/>');
         if (op.head) for (const l of op.head) o.push(T(x + w / 2, y + l.y, l.t, l.main ? C.INK : C.MUTED, l.size, (l.main ? 'font-weight="700" ' : "") + 'text-anchor="middle"'));
         else o.push(T(x + w / 2, y + (op.seps[0] || h) / 2 + op.size * 0.35, op.title, C.INK, op.size, 'font-weight="700" text-anchor="middle"'));
