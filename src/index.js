@@ -57,6 +57,12 @@ function samePath(a, b) {
   const n = p => { let r = path.resolve(p); try { r = fs.realpathSync.native(r); } catch {} return process.platform === "win32" || process.platform === "darwin" ? r.toLowerCase() : r; };
   return n(a) === n(b);
 }
+// 입력이 SVG 인지: 앞의 선언 · 주석 · DOCTYPE 을 하나씩 건너뛴다(한 정규식으로 묶으면 주석이 많을 때 수십 초가 걸린다)
+function isSvg(s) {
+  const skip = /\s*(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>\[]*(?:\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]\s*)?>)/iy, root = /\s*<svg[\s>]/iy;
+  let i = 0;
+  for (;;) { root.lastIndex = i; if (root.test(s)) return true; skip.lastIndex = i; if (!skip.test(s)) return false; i = skip.lastIndex; }
+}
 export function render(inputs, opt = {}) {
   const run = queue.then(() => renderOne(inputs, opt));
   queue = run.catch(() => {});
@@ -115,11 +121,14 @@ async function renderOne(inputs, opt = {}) {
     // 그림 안의 그림(SVG)에는 resvg 가 글꼴을 주지 않아 글이 빠진다 → PNG 를 만들 때는 위에서 그린 PNG 를 쓴다
     made.push({ name, title, d, svg: r.picture ? svg.replace(/data:image\/svg\+xml;base64,[^"]*/, () => "data:image/png;base64," + Buffer.from(d.ops[0].png).toString("base64")) : svg, warn });
   };
+  const failed = [];
   for (const inp of inputs) {
     let { name, source } = inp;
-    if (/^\s*(?:<\?[\s\S]*?\?>\s*|<!--[\s\S]*?-->\s*|<!DOCTYPE[^>\[]*(?:\[[\s\S]*?\]\s*)?>\s*)*<svg[\s>]/i.test(source)) {
+    if (isSvg(source)) {
       if (inp.path && path.resolve(inp.path) === path.resolve(o.outDir, name + ".svg")) name += "_combo";
-      await fromSvg(name, inp.title || name, source);
+      // 그림 하나를 못 읽어도 함께 준 다른 그림은 만든다
+      try { await fromSvg(name, inp.title || name, source); }
+      catch (e) { failed.push(Object.assign(e, { name })); report.push("[" + name + "] failed: " + e.message); }
       continue;
     }
     let pre = [];
@@ -157,13 +166,16 @@ async function renderOne(inputs, opt = {}) {
     for (const w of warn) report.push("  - " + w);
     made.push({ name, title: P.title || name, d, svg, warn });
   }
+  if (failed.length && !made.length) throw failed[0];   // 만든 것이 하나도 없으면 전처럼 오류로 알린다
   if (F.missing.size) report.push("glyphs missing in " + F.name + ": " + [...F.missing].slice(0, 20).join("") + " (widths estimated; PNG uses another installed font for them). Consider --font.");
   if (o.png) {
     const R = await resvg(); const extra = F.missing.size ? fontsCovering([...F.missing], F.files) : [];
     const fontBuffers = [...F.files, ...extra].map(f => fs.readFileSync(f));
     for (const m of made) {
-      const r = new R.Resvg(m.svg, { font: { fontBuffers, defaultFontFamily: F.name, sansSerifFamily: F.name }, fitTo: { mode: "width", value: o.size === "grow" ? Math.min(12000, Math.max(1600, Math.round(m.d.w * 2))) : 1600 }, background: "white" });
-      const p = path.join(o.outDir, m.name + ".png"); const img = r.render(); fs.writeFileSync(p, img.asPng()); img.free(); r.free(); files.push(p);
+      try {
+        const r = new R.Resvg(m.svg, { font: { fontBuffers, defaultFontFamily: F.name, sansSerifFamily: F.name }, fitTo: { mode: "width", value: o.size === "grow" ? Math.min(12000, Math.max(1600, Math.round(m.d.w * 2))) : 1600 }, background: "white" });
+        const p = path.join(o.outDir, m.name + ".png"); const img = r.render(); fs.writeFileSync(p, img.asPng()); img.free(); r.free(); files.push(p);
+      } catch (e) { m.warn.push("PNG could not be written: " + e.message); report.push("[" + m.name + "] PNG could not be written: " + e.message); }
     }
   }
   // 덱을 열지 못했으면 실패로 남긴다(마지막 줄이 All checks passed 가 되지 않게, 피클 #9 의견)
@@ -194,7 +206,8 @@ async function renderOne(inputs, opt = {}) {
     report.push("pptx: " + made.length + " slide(s), " + r.slide[0].toFixed(1) + " x " + r.slide[1].toFixed(1) + " in");
   }
   report.push("files: " + files.join(", "));
-  const ok = made.every(m => !m.warn.length);
+  const ok = !failed.length && made.every(m => !m.warn.length);
+  if (failed.length) report.push(failed.length + " diagram(s) failed and were not drawn (see the 'failed:' lines).");
   report.push(ok ? "All checks passed. Look at the PNG once to confirm arrow directions match the source." : "Fix the warnings above by editing the .puml and rendering again (for SVG input: edit the original, export the SVG again; 'approximation' lines are information only).");
-  return { ok, files, report: report.join("\n"), diagrams: made.map(m => ({ name: m.name, warnings: m.warn })) };
+  return { ok, files, report: report.join("\n"), diagrams: [...made.map(m => ({ name: m.name, warnings: m.warn })), ...failed.map(f => ({ name: f.name, warnings: ["failed: " + f.message] }))] };
 }

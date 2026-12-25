@@ -1,7 +1,7 @@
 // 구조에서의 위치: layout.js 가 그림 요소(ops)를 쌓고, svg() 는 미리보기 SVG, pptx.js 는 같은 ops 로 고칠 수 있는 도형을 만든다.
 // 연결선(conn)은 PowerPoint 연결선과 같은 모양(곧은 선 · 꺾인 선 · S자 곡선)으로 그려 SVG 와 pptx 가 같게 보인다(2026-12-19).
 import { C, nodeCol, zoneCol, NODE_W, DIAMOND } from "./style.js";
-const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const esc = s => String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\u{FFFE}\u{FFFF}]/gu, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const f2 = v => Math.round(v * 100) / 100;
 // 연결점 좌표: 0 위 · 1 왼쪽 · 2 아래 · 3 오른쪽 (PowerPoint 사각형 · 마름모의 연결점 순서)
 // b.at[i] 가 있으면 그 변의 가운데 대신 그 비율 자리에 붙인다(다른 도구의 SVG 에서 한 변에 선이 여럿 닿을 때)

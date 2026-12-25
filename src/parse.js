@@ -10,7 +10,7 @@ export const isActivity = src => /^\s*(start|if\s*\(|:.*;)/m.test(src) && !src.i
 export function parse(src) {
   const P = { title: "", parts: {}, order: [], steps: [], edges: [], clusters: [], lr: false, seq: false, unknown: [] }; const stack = [];
   // PlantUML 의 글자 번호 표기 <U+005B> 를 글자로 되돌린다
-  for (const raw of src.replace(/<U\+([0-9A-F]{4,6})>/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).split(/\r?\n/)) {
+  for (const raw of src.replace(/<U\+([0-9A-F]{4,6})>/gi, (all, h) => { const c = parseInt(h, 16); return c <= 0x10FFFF && (c >= 0x20 || c === 9) && c !== 0xFFFE && c !== 0xFFFF && !(c >= 0xD800 && c <= 0xDFFF) ? String.fromCodePoint(c) : all; }).split(/\r?\n/)) {
     const l = raw.trim();
     if (!l || l.startsWith("'") || l.startsWith("skinparam") || l.startsWith("@")) continue;
     if (l.startsWith("title ")) { P.title = flat(l.slice(6)); continue; }

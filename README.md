@@ -263,12 +263,12 @@ SVG is a drawing format: it has no standard place for "this line connects A and 
 |---|---|---|
 | PlantUML | `data-entity-1/2` on the links | as before |
 | Graphviz (`dot -Tsvg`) | `<title>a->b</title>` of each edge | |
-| Mermaid (tested with 10.9, 11.17, 13.0) | edge ids / `data-ast` | flowchart, class, state, ERD. Sequence is guessed; pie charts become editable slices, legend and text; other charts become a picture |
+| Mermaid (tested with 10.9, 11.17, 13.0) | edge ids / `data-ast` | flowchart, class, state, ERD. Sequence is guessed; pie charts become editable slices, legend and text; other charts become a picture, or are guessed when they look like boxes and lines |
 | draw.io | the diagram source inside the SVG | export with **Include a copy of my diagram** on. First page only; icons are not kept |
 | DDBM | the `abc:diagram` data inside the SVG | |
 | anything else | shapes only | `guessed:` in the report — compare the PNG with the original. If no boxes and lines are found, the SVG is placed as a `picture:` that cannot be edited as shapes |
 
-The positions and line paths of the original are kept where the SVG has them. Lines that the source does not attach to a box stay loose and are reported.
+The positions and line paths of the original are kept where the SVG has them. Lines that the source does not attach to a box are reported (draw.io / DDBM ends within about 12 px of a box are glued by position).
 
 #### Which SVG files can be drawn directly
 
@@ -299,7 +299,7 @@ As of 2026-12-25. Before changing code, add a small SVG with hand-counted expect
 | draw.io / DDBM pages after the first are missing; draw.io icons are missing | only boxes and lines of the first page are read | `drawio`, `ddbm` |
 | lines cross each other | the original layout is kept | — |
 | several lines meet at one point of a diamond or oval | extra connection points are added to rectangles and cards only | `finish` in `src/plantuml-svg.js` |
-| a line is drawn as a path and does not follow its boxes | two or more lines between the same boxes, self loops, a glued connector would cross a box, or the source line touches no box | `finish`, `connector` in `src/layout.js` |
+| a line is drawn as a path and does not follow its boxes | two or more lines between the same boxes, self loops, a glued connector would cross a box, or the source line is away from every box (draw.io / DDBM glue ends within about 12 px) | `finish`, `connector` in `src/layout.js` |
 | hollow arrowheads (inheritance, aggregation) are filled | PowerPoint line-end shapes | `src/pptx.js` |
 | a pie chart is guessed or placed as a picture | drawn with Bezier curves, a donut, or mixed with other shapes | `pie`, `sector` |
 | pie colors look stronger than the original | slice `opacity` is not carried over | `pie` |

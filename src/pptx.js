@@ -5,9 +5,9 @@
 // Lines with .conn become connectors glued to shapes (stCxn/endCxn); text uses theme fonts (+mn-lt/+mn-ea) and normAutofit.
 import { zipSync, strToU8 } from "fflate";
 import { C, NODE_COL, nodeCol, zoneCol, NODE_W, DIAMOND } from "./style.js";
-const x = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const E = v => Math.round(v);
-const hex = c => c.replace("#", "").toUpperCase();
+const x = s => String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\u{FFFE}\u{FFFF}]/gu, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const E = v => Number.isFinite(v) ? Math.round(v) : 0;
+const hex = c => { const h = String(c).replace("#", "").toUpperCase(); return /^[0-9A-F]{6}$/.test(h) ? h : "808080"; };   // srgbClr 은 16진수 6자리만 받는다
 const HANGUL = /[\u{3131}-\u{D7A3}]/u;
 const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
 
@@ -21,10 +21,10 @@ function portGeom(w, h, sites) {
     to(0, 0, "moveTo") + to(W, 0) + to(W, H) + to(0, H) + "<a:close/></a:path></a:pathLst></a:custGeom>";
 }
 export class Slide {
-  constructor(firstId = 1, face = null) { this.id = firstId; this.sp = []; this.map = {}; this.face = face; this.media = []; }
+  constructor(firstId = 1, face = null) { this.id = firstId; this.sp = []; this.map = Object.create(null); this.face = face; this.media = []; }
   nid() { return ++this.id; }
   run(t, o) {
-    return '<a:r><a:rPr lang="' + (HANGUL.test(t) ? "ko-KR" : "en-US") + '" sz="' + Math.max(100, Math.round(o.pt * 100)) + '" b="' + (o.bold ? 1 : 0) + '" dirty="0"><a:solidFill><a:srgbClr val="' + hex(o.color) + '"/></a:solidFill><a:latin typeface="' + (this.face ? x(this.face) : o.major ? "+mj-lt" : "+mn-lt") + '"/><a:ea typeface="' + (this.face ? x(this.face) : o.major ? "+mj-ea" : "+mn-ea") + '"/></a:rPr><a:t>' + x(t) + "</a:t></a:r>";
+    return '<a:r><a:rPr lang="' + (HANGUL.test(t) ? "ko-KR" : "en-US") + '" sz="' + Math.min(400000, Math.max(100, Math.round(o.pt * 100) || 0)) + '" b="' + (o.bold ? 1 : 0) + '" dirty="0"><a:solidFill><a:srgbClr val="' + hex(o.color) + '"/></a:solidFill><a:latin typeface="' + (this.face ? x(this.face) : o.major ? "+mj-lt" : "+mn-lt") + '"/><a:ea typeface="' + (this.face ? x(this.face) : o.major ? "+mj-ea" : "+mn-ea") + '"/></a:rPr><a:t>' + x(t) + "</a:t></a:r>";
   }
   body(paras, o = {}) {
     const al = { middle: "ctr", start: "l", end: "r" }[o.align || "middle"];

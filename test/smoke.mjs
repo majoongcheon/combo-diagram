@@ -284,6 +284,33 @@ check(/palette: cannot read/.test(p.report), "missing palette file reported");
     odd = checkDeck(fs.readFileSync(dk), fs.readFileSync(dko)).problems.filter(p => !/^new file in output: ppt\/media\/combo_slide2_\S+\.png$|^changed outside slides: (\[Content_Types\]\.xml|ppt\/slides\/_rels\/slide2\.xml\.rels)$|slide2\.xml: no glued connectors$/.test(p));
   check(/deck: 1 of 1/.test(dr.report) && !odd.length && Object.keys(Zd).some(k => /^ppt\/media\/combo_slide2_.*\.png$/.test(k)) && /relationships\/image/.test(strFromU8(Zd["ppt/slides/_rels/slide2.xml.rels"])), "deck: a picture is put on the slide with its file, nothing else changed " + odd.join("; ")); }
 
+// 3-1) 망가졌거나 일부러 꼬아 놓은 입력 (PR 전 검토에서 재현한 것)
+{
+  const { unzipSync, strFromU8 } = await import("fflate"), d = path.join(out, "bad"), t0 = Date.now();
+  const S = body => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">' + body + "</svg>";
+  const run = async (list, extra = {}) => render(list.map(([name, source]) => ({ name, source })), { outDir: d, png: false, layout: "builtin", ...extra });
+  const slides = f => Object.entries(unzipSync(fs.readFileSync(path.join(d, f)))).filter(([n]) => /slide\d+\.xml$/.test(n)).map(([, v]) => strFromU8(v)).join("");
+  await run([["col", S('<path d="M200,150 L200,50 A100,100 0 0 1 300,150 Z" fill="red"/><path d="M200,150 L300,150 A100,100 0 1 1 200,50 Z" fill="#4682b480" stroke="rgb(300,0,0)"/>')],
+    ["num", S('<rect x="1e30" y="10" width="80" height="40"/><rect x="10" y="10" width="80" height="40" fill="#fff" stroke="#000"/><rect x="10" y="200" width="80" height="40" fill="#fff" stroke="#000"/><line x1="50" y1="50" x2="50" y2="200" stroke="#000"/><text x="20" y="30">A&#1;</text><text x="20" y="220">B</text>')]], { pptx: path.join(d, "a.pptx") });
+  const xml = slides("a.pptx"), colors = [...xml.matchAll(/<a:srgbClr val="([^"]*)"/g)].map(m => m[1]);
+  check(colors.includes("FF0000") && colors.includes("4682B4") && colors.every(c => /^[0-9A-F]{6}$/.test(c)), "colour names, alpha and out-of-range rgb give 6-digit srgbClr (" + [...new Set(colors)].join() + ")");
+  check(!/NaN|Infinity|e\+\d|[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(xml), "huge coordinates and control characters do not reach the slide XML");
+  const loop = '<g id="a">' + '<use href="#a"/>'.repeat(40) + '</g><rect width="50" height="50" style="--a:var(--a) var(--a)" fill="var(--a)"/>';
+  await run([["loop", S(loop)]]);
+  const many = "<style>" + [...Array(60)].map((_, i) => ".c" + i + "{fill:var(--x)}").join("") + "</style>";
+  await run([["many", S(many + '<path style="--x:#ff8800" class="c59" d="M10,10 C60,0 90,90 10,90 Z"/>')]]);
+  check(!fs.readFileSync(path.join(d, "many.svg"), "utf8").includes("var(") && !/var\(/.test(Buffer.from((/base64,([^"]+)/.exec(fs.readFileSync(path.join(d, "many.svg"), "utf8")) || [, ""])[1], "base64").toString()), "more than 40 var() in one style sheet are all resolved");
+  const mixed = await render([{ name: "nons", source: '<svg viewBox="0 0 200 200"><path d="M10,10 C60,0 90,90 10,90 Z" fill="#336699"/></svg>' }, { name: "broken", source: "<svg " + "<" }, { name: "ok", source: inputs[0].source }], { outDir: d, layout: "builtin", pptx: path.join(d, "m.pptx") });
+  check(["nons.png", "ok.png", "m.pptx"].every(f => fs.existsSync(path.join(d, f))), "an SVG without xmlns is drawn and a broken input does not stop the others");
+  const half = await render([{ name: "ok", source: inputs[0].source }, { name: "bad", source: "<svg " + "<" }], { outDir: d, png: false, layout: "builtin" });
+  check(!half.ok && !/All checks passed/.test(half.report) && half.diagrams.some(x => x.name === "bad" && /^failed: /.test(x.warnings[0])), "a failed diagram is never reported as passed");
+  await run([["vb", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 -400 300"><rect x="10" y="10" width="80" height="40" fill="#fff" stroke="#000"/><rect x="10" y="200" width="80" height="40" fill="#fff" stroke="#000"/><line x1="50" y1="50" x2="50" y2="200" stroke="#000"/><g transform="scale(1e30)"><text x="1" y="1">z</text></g><text x="20" y="30">A</text><text x="20" y="220">B</text></svg>']], { pptx: path.join(d, "v.pptx") });
+  check(!/NaN|Infinity|e\+\d|="-\d{6,}"/.test(slides("v.pptx")), "negative viewBox and scaled text do not break the slide XML");
+  await run([["uni", "@startuml\nactor \"A<U+FFFFFF><U+0001>\" as a\nusecase \"B\" as b\na --> b\n@enduml"]]);
+  await run([["pi", "<?a b?>".repeat(28) + "x"]]).catch(() => {});
+  check(Date.now() - t0 < 20000, "cyclic var() / <use>, bad code points and many declarations finish quickly (" + (Date.now() - t0) + " ms)");
+}
+
 // 4) 한글 글꼴: EXPECT_HANGUL_FONT=1 이면 한글 그림에 글자 빠짐이 없어야 한다(한글 글꼴이 설치된 환경)
 if (process.env.EXPECT_HANGUL_FONT === "1") check(!/glyphs missing/.test(r.report), "Hangul font chosen: " + lines[1]);
 

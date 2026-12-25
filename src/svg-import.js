@@ -8,7 +8,8 @@ import { D } from "./draw.js";
 import { C, roleKind, fillKind } from "./style.js";
 import { tree, nums, pathPts, dist, polyDist, inside, onEdge, area, QTY, fromPlantumlSvg, finish } from "./plantuml-svg.js";
 
-const num = v => parseFloat(v) || 0;
+const sane = v => Number.isFinite(v) && Math.abs(v) < 1e7;   // 1e999 · 1e30 같은 좌표는 pptx 를 깨뜨린다
+const num = v => { const n = parseFloat(v); return sane(n) ? n : 0; };
 const all = (e, f, o = []) => { for (const k of e.kids) { if (f(k)) o.push(k); all(k, f, o); } return o; };
 const find = (e, tag) => all(e, k => k.tag === tag)[0];
 const kid = (e, tag) => e.kids.find(k => k.tag === tag);
@@ -28,7 +29,9 @@ export function matrix(s) {
   }
   return m;
 }
-const decl = s => Object.fromEntries((s || "").split(/;(?![^(]*\))/).map(p => { const i = p.indexOf(":"); return i < 0 ? null : [p.slice(0, i).trim(), p.slice(i + 1).replace(/!important/, "").trim()]; }).filter(Boolean));
+// 「;」 로 나누되 괄호 안(url(data:…;base64,…))은 나누지 않는다
+function parts(s) { const out = []; let n = 0, a = 0; for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === "(") n++; else if (c === ")") n = Math.max(0, n - 1); else if (c === ";" && !n) { out.push(s.slice(a, i)); a = i + 1; } } out.push(s.slice(a)); return out; }
+const decl = s => Object.fromEntries(parts(s || "").map(p => { const i = p.indexOf(":"); return i < 0 ? null : [p.slice(0, i).trim(), p.slice(i + 1).replace(/!important/, "").trim()]; }).filter(Boolean));
 function cssRules(svg) {
   const css = all(svg, e => e.tag === "style").map(e => e.text).join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/@[\w-]+[^{;]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}|@[^;{]*;/g, ""), out = [];
   for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const s of sel.split(",")) {
@@ -41,13 +44,19 @@ function cssRules(svg) {
 const hit = (p, e) => (!p.tag || p.tag === e.tag) && (!p.id || p.id === e.a.id) && p.cls.every(c => has(e, c));
 function matches(r, chain) { let i = r.parts.length - 1, j = chain.length - 1; if (!hit(r.parts[i], chain[j])) return false; for (i--, j--; i >= 0; j--) { if (j < 0) return false; if (hit(r.parts[i], chain[j])) i--; } return true; }
 const INHERIT = ["fill", "stroke", "stroke-dasharray", "font-size", "font-weight", "text-anchor", "visibility", "marker-end", "marker-start"], PROPS = [...INHERIT, "display", "opacity", "dominant-baseline"];
+// 색 이름 → #rrggbb. black · white 는 뒤에서 「기본색」을 가릴 때 이름으로 견주므로 그대로 둔다
+const NAMED = new Map("aliceblue:f0f8ff antiquewhite:faebd7 aqua:00ffff aquamarine:7fffd4 azure:f0ffff beige:f5f5dc bisque:ffe4c4 blanchedalmond:ffebcd blue:0000ff blueviolet:8a2be2 brown:a52a2a burlywood:deb887 cadetblue:5f9ea0 chartreuse:7fff00 chocolate:d2691e coral:ff7f50 cornflowerblue:6495ed cornsilk:fff8dc crimson:dc143c cyan:00ffff darkblue:00008b darkcyan:008b8b darkgoldenrod:b8860b darkgray:a9a9a9 darkgreen:006400 darkgrey:a9a9a9 darkkhaki:bdb76b darkmagenta:8b008b darkolivegreen:556b2f darkorange:ff8c00 darkorchid:9932cc darkred:8b0000 darksalmon:e9967a darkseagreen:8fbc8f darkslateblue:483d8b darkslategray:2f4f4f darkslategrey:2f4f4f darkturquoise:00ced1 darkviolet:9400d3 deeppink:ff1493 deepskyblue:00bfff dimgray:696969 dimgrey:696969 dodgerblue:1e90ff firebrick:b22222 floralwhite:fffaf0 forestgreen:228b22 fuchsia:ff00ff gainsboro:dcdcdc ghostwhite:f8f8ff gold:ffd700 goldenrod:daa520 gray:808080 green:008000 greenyellow:adff2f grey:808080 honeydew:f0fff0 hotpink:ff69b4 indianred:cd5c5c indigo:4b0082 ivory:fffff0 khaki:f0e68c lavender:e6e6fa lavenderblush:fff0f5 lawngreen:7cfc00 lemonchiffon:fffacd lightblue:add8e6 lightcoral:f08080 lightcyan:e0ffff lightgoldenrodyellow:fafad2 lightgray:d3d3d3 lightgreen:90ee90 lightgrey:d3d3d3 lightpink:ffb6c1 lightsalmon:ffa07a lightseagreen:20b2aa lightskyblue:87cefa lightslategray:778899 lightslategrey:778899 lightsteelblue:b0c4de lightyellow:ffffe0 lime:00ff00 limegreen:32cd32 linen:faf0e6 magenta:ff00ff maroon:800000 mediumaquamarine:66cdaa mediumblue:0000cd mediumorchid:ba55d3 mediumpurple:9370db mediumseagreen:3cb371 mediumslateblue:7b68ee mediumspringgreen:00fa9a mediumturquoise:48d1cc mediumvioletred:c71585 midnightblue:191970 mintcream:f5fffa mistyrose:ffe4e1 moccasin:ffe4b5 navajowhite:ffdead navy:000080 oldlace:fdf5e6 olive:808000 olivedrab:6b8e23 orange:ffa500 orangered:ff4500 orchid:da70d6 palegoldenrod:eee8aa palegreen:98fb98 paleturquoise:afeeee palevioletred:db7093 papayawhip:ffefd5 peachpuff:ffdab9 peru:cd853f pink:ffc0cb plum:dda0dd powderblue:b0e0e6 purple:800080 rebeccapurple:663399 red:ff0000 rosybrown:bc8f8f royalblue:4169e1 saddlebrown:8b4513 salmon:fa8072 sandybrown:f4a460 seagreen:2e8b57 seashell:fff5ee sienna:a0522d silver:c0c0c0 skyblue:87ceeb slateblue:6a5acd slategray:708090 slategrey:708090 snow:fffafa springgreen:00ff7f steelblue:4682b4 tan:d2b48c teal:008080 thistle:d8bfd8 tomato:ff6347 turquoise:40e0d0 violet:ee82ee wheat:f5deb3 whitesmoke:f5f5f5 yellow:ffff00 yellowgreen:9acd32".split(" ").map(p => p.split(":")));
+const byte = v => Math.max(0, Math.min(255, Math.round(v) || 0)).toString(16).padStart(2, "0");
 export function color(v, vars = {}, n = 0) {
   v = String(v || "").trim(); if (n > 8) return "";
   let m = /^var\(\s*(--[\w-]+)\s*(?:,([\s\S]*))?\)$/.exec(v); if (m) return color(vars[m[1]] ?? m[2] ?? "", vars, n + 1);
   if ((m = /^light-dark\(((?:[^(),]|\([^()]*\))+),/.exec(v))) return color(m[1], vars, n + 1);
-  if ((m = /^rgba?\(([^)]*)\)$/.exec(v))) { const c = nums(m[1]); return c.length > 3 && c[3] === 0 ? "none" : "#" + c.slice(0, 3).map(x => Math.round(x).toString(16).padStart(2, "0")).join(""); }
+  if ((m = /^rgba?\(([^)]*)\)$/.exec(v))) { const c = nums(m[1]); return c.length > 3 && c[3] === 0 ? "none" : c.length < 3 ? "" : "#" + c.slice(0, 3).map(byte).join(""); }
   if (/^#[0-9a-f]{3}$/i.test(v)) return "#" + [...v.slice(1)].map(c => c + c).join("").toLowerCase();
-  return /^(#[0-9a-f]{6}([0-9a-f]{2})?|[a-z]+)$/i.test(v) ? v.toLowerCase() : "";
+  v = v.toLowerCase();
+  if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(v)) return v.length === 9 ? (v.endsWith("00") ? "none" : v.slice(0, 7)) : v;
+  if (/^(none|transparent|black|white)$/.test(v)) return v;
+  return NAMED.has(v) ? "#" + NAMED.get(v) : "";
 }
 const HIDE = new Set(["defs", "marker", "clipPath", "mask", "symbol", "pattern", "style", "script", "title", "desc", "metadata", "filter", "linearGradient", "radialGradient"]);
 const BLOCK = /^(div|p|li|tr|table|ul|ol|h[1-6])$/;
@@ -59,7 +68,9 @@ export function flat(svg) {
   const rules = cssRules(svg), vars = {}, out = [], ids = {}, lost = new Set();
   all({ kids: [svg] }, e => { if (e.a.id) ids[e.a.id] = e; for (const [k, v] of Object.entries(decl(e.a.style))) if (k.startsWith("--") && !(k in vars)) vars[k] = v; return false; });
   for (const r of rules) for (const [k, v] of Object.entries(r.d)) if (k.startsWith("--") && !(k in vars)) vars[k] = v;
+  let used = 0;   // <use> 로 되풀이해 펼친 도형 수
   const walk = (e, m, st, chain, inUse = 0) => {
+    if (inUse && ++used > 20000) { lost.add("use"); return; }
     chain = [...chain, e]; const s = Object.fromEntries(INHERIT.filter(k => st[k] != null).map(k => [k, st[k]]));
     for (const k of PROPS) if (e.a[k] != null && e.a[k] !== "") s[k] = e.a[k];
     for (const r of rules) if (matches(r, chain)) for (const k of PROPS) if (r.d[k]) s[k] = r.d[k];
@@ -69,7 +80,7 @@ export function flat(svg) {
     if (e.a.transform) m = mul(m, matrix(e.a.transform));
     const k = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1, size = (num(s["font-size"]) || 14) * k;
     if (e.tag === "svg" && chain.length > 1) { const vb = nums(e.a.viewBox || ""); m = mul(m, [1, 0, 0, 1, num(e.a.x), num(e.a.y)]); if (vb.length === 4 && vb[2] && num(e.a.width)) m = mul(m, mul([num(e.a.width) / vb[2], 0, 0, num(e.a.height) / vb[3] || 1, 0, 0], [1, 0, 0, 1, -vb[0], -vb[1]])); }
-    if (e.tag === "use") { const t = ids[(e.a.href || e.a["xlink:href"] || "").slice(1)]; if (!t || inUse > 4) { lost.add("use"); return; } const m2 = mul(m, [1, 0, 0, 1, num(e.a.x), num(e.a.y)]); if (t.tag === "symbol") t.kids.forEach(c => walk(c, m2, s, chain, inUse + 1)); else walk(t, m2, s, chain, inUse + 1); return; }
+    if (e.tag === "use") { const t = ids[(e.a.href || e.a["xlink:href"] || "").slice(1)]; if (!t || inUse > 4 || chain.includes(t)) { lost.add("use"); return; } const m2 = mul(m, [1, 0, 0, 1, num(e.a.x), num(e.a.y)]); if (t.tag === "symbol") t.kids.forEach(c => walk(c, m2, s, chain, inUse + 1)); else walk(t, m2, s, chain, inUse + 1); return; }
     if (HIDE.has(e.tag)) return;
     if (e.tag === "image") { lost.add("image"); return; }
     const base = { tag: e.tag, e, chain };
@@ -88,7 +99,7 @@ export function flat(svg) {
     else if (e.tag === "polyline" || e.tag === "polygon") { const v = nums(a.points || ""); P = []; for (let i = 0; i + 1 < v.length; i += 2) P.push([v[i], v[i + 1]]); closed = e.tag === "polygon"; }
     else if (e.tag === "path") { const r = pathPts(a.d || ""); P = r.pts; closed = r.closed || (P.length > 3 && dist(P[0], P[P.length - 1]) < 0.5) || (P.length > 3 && !!s.fill && color(s.fill, vars) !== "none" && color(s.fill, vars) !== "transparent"); }   // Mermaid 의 원통은 Z 없이 끝난다 → 채움색이 있으면 닫힌 모양
     if (P) {
-      if (!P.length) return; P = P.map(p => ap(m, p)); const xs = P.map(p => p[0]), ys = P.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys);
+      if (!P.length) return; P = P.map(p => ap(m, p)); if (!P.every(p => sane(p[0]) && sane(p[1]))) { lost.add("far"); return; } const xs = P.map(p => p[0]), ys = P.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys);
       const f = color(s.fill ?? (closed ? "black" : "none"), vars);
       out.push({ ...base, pts: P, x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y, closed, fill: f === "transparent" || /^#[0-9a-f]{6}00$/.test(f) ? "none" : f, stroke: color(s.stroke || "none", vars), dash: !!s["stroke-dasharray"] && !/^(none|0(px)?)$/.test(s["stroke-dasharray"]), me: mk(s["marker-end"]), ms: mk(s["marker-start"]) });
       return;
@@ -107,7 +118,7 @@ export function flat(svg) {
     };
     go(e, z0, s["text-anchor"] || "start", false);
     const bl = s["dominant-baseline"] || e.a["alignment-baseline"] || "", off = z => /middle|central/.test(bl) ? z * 0.35 : /hanging|before-edge/.test(bl) ? z * 0.8 : 0;
-    for (const r of runs) { const t = r.t.replace(/[\s\u{a0}]+/gu, " ").trim(); if (!t) continue; const p = ap(m, [r.x, r.y + off(r.z)]); out.push({ ...base, tag: "text", t, x: p[0], y: p[1], size: r.z * k, anchor: r.anc }); }
+    for (const r of runs) { const t = r.t.replace(/[\s\u{a0}]+/gu, " ").trim(); if (!t) continue; const p = ap(m, [r.x, r.y + off(r.z)]); if (!sane(p[0]) || !sane(p[1]) || !(r.z * k < 1000)) { lost.add("far"); continue; } out.push({ ...base, tag: "text", t, x: p[0], y: p[1], size: r.z * k, anchor: r.anc }); }
   };
   walk(svg, [1, 0, 0, 1, 0, 0], {}, []);
   return { items: out, lost, ids, vars };
@@ -123,14 +134,24 @@ function mix(args) {
   const x = rgb(a.c), y = rgb(b.c), p = a.p ?? (b.p == null ? 0.5 : 1 - b.p), q = b.p ?? 1 - p, k = p / (p + q || 1);
   return x && y ? "#" + x.map((v, i) => Math.round(v * k + y[i] * (1 - k)).toString(16).padStart(2, "0")).join("") : a.c;   // 섞을 수 없는 색(투명 등)은 첫 색
 }
-function value(s, vars, n = 0) {
-  const m = /(var|color-mix)\(/.exec(s); if (!m || n > 40) return s;
-  const open = m.index + m[1].length, end = closing(s, open); if (end < 0) return s;
-  let inner = s.slice(open + 1, end), r;
-  if (m[1] === "var") { const i = comma(inner), name = (i < 0 ? inner : inner.slice(0, i)).trim(); r = value(String(vars[name] ?? (i < 0 ? "" : inner.slice(i + 1).trim())).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "'"), vars, n + 1); }
-  else r = mix(value(inner, vars, n + 1));
-  return s.slice(0, m.index) + r + value(s.slice(end + 1), vars, n + 1);
+// 순환하는 변수(--a: var(--a) var(--a))와 여러 갈래로 불어나는 변수에 멈추지 않게: 펼치는 중인 이름을 기억하고, 치환 횟수 · 길이에 상한을 둔다
+function value(s, vars, budget = { n: 20000 }, busy = new Set(), depth = 0) {
+  let out = "", rest = s;
+  for (let m; depth < 40 && out.length < 1e6 && (m = /(var|color-mix)\(/.exec(rest));) {
+    const open = m.index + m[1].length, end = closing(rest, open); if (end < 0 || budget.n-- <= 0) break;
+    const inner = rest.slice(open + 1, end); let r = "";
+    if (m[1] === "var") {
+      const i = comma(inner), name = (i < 0 ? inner : inner.slice(0, i)).trim(), back = i < 0 ? "" : inner.slice(i + 1).trim();
+      const cyc = busy.has(name), raw = String(cyc ? back : vars[name] ?? back).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "'");
+      busy.add(name); r = value(raw, vars, budget, busy, depth + 1); if (!cyc) busy.delete(name);
+    } else r = mix(value(inner, vars, budget, busy, depth + 1));
+    out += rest.slice(0, m.index) + (r.length > 10000 ? "" : r); rest = rest.slice(end + 1);
+  }
+  return out + rest;
 }
+// 그림을 그리는 resvg 는 XML 규칙을 그대로 요구한다. AI 가 쓰거나 HTML 에서 복사한 SVG 에 흔히 빠지는 선언을 채운다
+const standalone = src => { let done = false; return src.replace(/&(\w+);/g, (m, k) => ENT[k] ? "&#" + ENT[k].codePointAt(0) + ";" : m)
+  .replace(/<!--[\s\S]*?-->|<svg(?=[\s>\/])[^>]*>/g, tag => done || tag.startsWith("<!--") ? tag : (done = true, tag.replace(/^<svg/, "<svg" + (/\sxmlns=/.test(tag) ? "" : ' xmlns="http://www.w3.org/2000/svg"') + (/xlink:/.test(src) && !/\sxmlns:xlink=/.test(src) ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : "")))); };
 // 태그 안(속성)과 <style> 안만 바꾼다. 그림의 글에 적힌 "var(" 는 그대로 둔다
 const plain = (src, vars) => src.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/g, (_, a, css, b) => a + value(css, vars) + b)
   .replace(/<[^!?\/](?:"[^"]*"|'[^']*'|[^'">])*>/g, tag => tag.replace(/="([^"]*)"/g, (_, v) => '="' + value(v, vars) + '"'));
@@ -330,7 +351,7 @@ function put(d, b, kind, tw) {
   else d.card(b.id, b.x, b.y, b.w, b.h, paras.join(" "), [], [], kind, size, L.map((l, i) => ({ ...l, size, y: b.h / 2 + (i - (L.length - 1) / 2) * size * 1.25 + size * 0.35 })));
 }
 function draw(M, tw, rich, opt, from) {
-  const by = {}, note = new Set(M.note), labels = [], lines = [], d0 = [];
+  const by = Object.create(null), note = new Set(M.note), labels = [], lines = [], d0 = [];
   // 글: 자리가 있는 글(texts)은 위에서 아래로 줄이 된다
   for (const b of M.boxes) if (!b.lines) { const t = [...b.texts].sort((p, q) => p.y - q.y || p.x - q.x), R = []; for (const q of t) { const l = R[R.length - 1]; if (l && Math.abs(l.y - q.y) < 2) l.t += " " + q.t; else R.push({ ...q }); } b.lines = R.map(r => r.t); b.pos = R; b.size = t[0] ? t[0].size : 13; }
   for (const b of [...M.zones, ...M.boxes]) by[b.id] = b;
@@ -390,7 +411,7 @@ function draw(M, tw, rich, opt, from) {
 
 // ── 모르는 SVG: 절대 좌표로 푼 도형을 PlantUML 활동 그림처럼 모양으로 읽는다 ──
 function guess(svg, F, tw, rich, opt) {
-  const vb = nums(svg.a.viewBox || ""), P = F.items.filter(i => i.pts).flatMap(i => i.pts), b0 = P.length ? boxOf(P) : { x: 0, y: 0, w: 1, h: 1 }, V = vb.length === 4 ? { x: vb[0], y: vb[1], w: vb[2], h: vb[3] } : { x: Math.min(0, b0.x), y: Math.min(0, b0.y), w: num(svg.a.width) || b0.x + b0.w, h: num(svg.a.height) || b0.y + b0.h };
+  const vb = nums(svg.a.viewBox || ""), P = F.items.filter(i => i.pts).flatMap(i => i.pts), b0 = P.length ? boxOf(P) : { x: 0, y: 0, w: 1, h: 1 }, V = vb.length === 4 && vb.every(sane) && vb[2] > 0 && vb[3] > 0 ? { x: vb[0], y: vb[1], w: vb[2], h: vb[3] } : { x: Math.min(0, b0.x), y: Math.min(0, b0.y), w: num(svg.a.width) || b0.x + b0.w, h: num(svg.a.height) || b0.y + b0.h };
   const kids = [], seen = new Set(), el = (tag, a, text = "") => kids.push({ tag, a, kids: [], text }), S = q => q.map(p => (p[0] - V.x).toFixed(2) + "," + (p[1] - V.y).toFixed(2)).join(" ");
   const arrow = (p, q) => { const L = dist(p, q) || 1, u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L]; el("polygon", { points: S([q, [q[0] - u[0] * 8 - u[1] * 4, q[1] - u[1] * 8 + u[0] * 4], [q[0] - u[0] * 8 + u[1] * 4, q[1] - u[1] * 8 - u[0] * 4]]), fill: "#555555" }); };
   const boxed = F.items.filter(i => i.closed && i.w > 14 && i.h > 14 && i.w < V.w - 2);
@@ -416,6 +437,7 @@ function guess(svg, F, tw, rich, opt) {
 
 // ── 원 그래프: 상자 · 선이 아니라 조각 · 범례 · 글이다 → 따로 고칠 수 있는 도형으로. 읽지 못하는 꼴이면 null(짐작 · 그림으로 넘어간다) ──
 // 조각의 정보(중심 · 반지름 · 각도)는 호(A)로 그린 부채꼴에 그대로 있다. 곡선(C)으로 그린 원 그래프와 도넛은 읽지 못한다
+const solid = c => c === "black" ? "#000000" : c === "white" ? "#ffffff" : /^#[0-9a-f]{6}$/.test(c) ? c : "";
 const degrees = (c, p) => (Math.atan2(p[1] - c[1], p[0] - c[0]) * 180 / Math.PI + 360) % 360;
 function sector(i) {
   const d = i.e.a.d || "", A = [...d.matchAll(/[Aa]([^A-Za-z]*)/g)];
@@ -435,10 +457,10 @@ function pie(src, vars, tw, rich, from) {
   for (const i of F.items.filter(i => i.pts)) {
     if (mm && !has(i.e, "pieCircle")) continue;
     const s = sector(i); if (!s || !i.fill || i.fill === "none") { if (mm) return null; continue; }
-    used.add(i); slices.push({ x: s.c[0] - s.r, y: s.c[1] - s.r, w: 2 * s.r, h: 2 * s.r, st: s.st, en: s.en, full: s.full, fill: i.fill, line: i.stroke === "none" ? "" : color(i.stroke === "black" ? "#000000" : i.stroke) });
+    used.add(i); slices.push({ x: s.c[0] - s.r, y: s.c[1] - s.r, w: 2 * s.r, h: 2 * s.r, st: s.st, en: s.en, full: s.full, fill: solid(i.fill), line: i.stroke === "none" ? "" : solid(i.stroke) });
   }
   if (!slices.length) return null;
-  const T = txt(F.items), key = (s, t) => { used.add(s).add(t); keys.push({ x: s.x, y: s.y, w: s.w, h: s.h, fill: s.fill, t: t.t, size: t.size, tx: t.x, ty: t.y, tw: tw(t.t, t.size) }); };
+  const T = txt(F.items), key = (s, t) => { used.add(s).add(t); keys.push({ x: s.x, y: s.y, w: s.w, h: s.h, fill: solid(s.fill), t: t.t, size: t.size, tx: t.x, ty: t.y, tw: tw(t.t, t.size) }); };
   if (mm) for (const g of all(svg, g => g.tag === "g" && has(g, "legend"))) { const L = of(F, g), s = L.find(i => i.closed), t = txt(L)[0]; if (s && t) key(s, t); }
   else {
     // 다른 도구: 같은 중심의 조각이 둘 이상이고, 그 밖에는 범례 칸 · 글 · 바탕 · 테두리 원만 있을 때만 원 그래프로 본다(다른 내용을 잃지 않게)
@@ -450,7 +472,7 @@ function pie(src, vars, tw, rich, from) {
   }
   const vb = nums(svg.a.viewBox || "");
   // 이 글꼴이 원본보다 넓을 수 있어 오른쪽 끝은 범례 글에 맞춰 늘린다
-  const W = Math.max(vb[2] || 800, ...keys.map(k => k.tx + k.tw + 8)), H = vb[3] || 600, d = new D(W, H, rich); d.imported = true; d.routes = 0; d.from = from;
+  const W = Math.max(sane(vb[2]) && vb[2] > 0 ? vb[2] : 800, ...keys.map(k => k.tx + k.tw + 8)), H = sane(vb[3]) && vb[3] > 0 ? vb[3] : 600, d = new D(W, H, rich); d.imported = true; d.routes = 0; d.from = from;
   for (const s of slices) d.ops.push({ k: "slice", ...s });
   for (const k of keys) d.ops.push({ k: "key", ...k });
   for (const t of T) if (!used.has(t)) d.label(t.x, t.y, t.t, C.INK, t.size, t.anchor, false, has(t.e, "pieTitleText"));
@@ -487,8 +509,9 @@ export function fromSvg(src, tw, rich, opt = {}) {
     try { const M = READ[from](svg, F); if (M.boxes.length && (M.edges.length || M.boxes.length > 1)) r = draw(M, tw, rich, opt, from); else warn.push(NAMES[from] + " diagram without readable boxes" + (svg.a["aria-roledescription"] ? " (" + svg.a["aria-roledescription"] + ")" : "")); }
     catch (e) { warn.push(NAMES[from] + " data could not be read (" + e.message + ")"); }
   }
-  if (r) { if (F.lost.has("image")) r.warn.push("pictures inside the SVG (icons) are not kept"); return { ...r, from }; }
-  try { const g = guess(svg, F, tw, rich, opt), named = g.d.ops.filter(o => o.title || (o.lines || []).some(Boolean)).length; if (named >= 2 && g.glued + g.d.routes >= 1) return { ...g, from, hint, guess: true, warn: [...warn, ...g.warn] }; } catch (e) { warn.push("shapes could not be read (" + e.message + ")"); }
-  const vb = nums(svg.a.viewBox || ""), W = vb[2] || num(svg.a.width) || 800, H = vb[3] || num(svg.a.height) || 600, d = new D(W, H, rich); d.imported = true; d.routes = 0; d.from = from;
-  d.ops.push({ k: "image", x: 0, y: 0, w: W, h: H, src: plain(src, F.vars) }); return { d, type: "PICTURE", warn, glued: 0, boxes: 0, from, hint, picture: true, html: /<foreignObject/.test(src) };
+  const dropped = [F.lost.has("far") && "approximation: shapes or text with out-of-range coordinates or sizes were left out", F.lost.has("use") && "approximation: some repeated <use> shapes were left out (cycle or too many)"].filter(Boolean);
+  if (r) { if (F.lost.has("image")) r.warn.push("pictures inside the SVG (icons) are not kept"); r.warn.push(...dropped.map(t => t.slice(15))); return { ...r, from }; }
+  try { const g = guess(svg, F, tw, rich, opt), named = g.d.ops.filter(o => o.title || (o.lines || []).some(Boolean)).length; if (named >= 2 && g.glued + g.d.routes >= 1) return { ...g, from, hint, guess: true, warn: [...warn, ...g.warn, ...dropped.map(t => t.slice(15))] }; } catch (e) { warn.push("shapes could not be read (" + e.message + ")"); }
+  const vb = nums(svg.a.viewBox || ""), side = (...v) => v.find(n => sane(n) && n > 0), W = side(vb[2], num(svg.a.width), 800), H = side(vb[3], num(svg.a.height), 600), d = new D(W, H, rich); d.imported = true; d.routes = 0; d.from = from;
+  d.ops.push({ k: "image", x: 0, y: 0, w: W, h: H, src: standalone(plain(src, F.vars)) }); return { d, type: "PICTURE", warn, glued: 0, boxes: 0, from, hint, picture: true, html: /<foreignObject/.test(src) };
 }
