@@ -95,7 +95,7 @@ Then ask, for example: *"Draw the order flow in this document as a sequence diag
 
 | Tool | What it does |
 |---|---|
-| `render_diagram` | PlantUML text, .puml files or PlantUML-exported .svg → SVG, PNG, one pptx (one slide per diagram) + check report |
+| `render_diagram` | PlantUML text, .puml files or .svg files (PlantUML, Graphviz, Mermaid, draw.io, DDBM) → SVG, PNG, one pptx (one slide per diagram) + check report |
 | `diagram_guide` | Short syntax guide and drawing rules (read on demand) |
 
 ## CLI
@@ -195,6 +195,8 @@ A placeholder with no size on the slide takes the size from its layout, then fro
 - Select the outer group to move the whole diagram or change the font and text size at once.
 - To move a box, **ungroup once** first. Then a dragged box takes its texts and glued lines along. If you drag inside the outer group without ungrouping, only a single shape moves.
 - Text in the middle of a line and zone names are separate texts, so they do not follow.
+- **SVG input, a box with several lines on one side**: it is a group of an invisible base (`Anchor …`, a shape with extra connection points) and the visible box. Lines are glued to the base, so move the group. Dragging only the box inside the group leaves it apart from its lines (`Ctrl+Z`).
+- **Pie charts** (SVG input): slices are PowerPoint pie shapes, so you can drag their angles. The percentage texts are separate and are edited by hand.
 
 ## PlantUML layout and SVG input
 
@@ -218,7 +220,7 @@ So each does the part it is good at: **PlantUML lays out, combo-diagram turns th
 ### What combo-diagram checks
 
 The same for .puml and SVG input:
-- low fill (< 0.55 of the slide area), small text (< 7 pt on the slide), text overflow (text wider than its box, measured from the font file), tag overlap, label overlap, label on a box, lines kept as free paths, ignored lines (unsupported syntax), glyphs missing in the font, `approximation` (SVG input).
+- low fill (< 0.55 of the slide area), small text (< 7 pt on the slide), text overflow (text wider than its box, measured from the font file), tag overlap, label overlap, label on a box, lines kept as free paths, ignored lines (unsupported syntax), glyphs missing in the font, `approximation`, `guessed`, `picture` (SVG input).
 - Not checked: whether arrows and content match your source, and whether word-based colors are right — open the PNG once and compare with the source.
 
 ### Design with PlantUML first (setting)
@@ -252,6 +254,58 @@ node bin/cli.js a.svg --out DIR --pptx slides.pptx          # combo-diagram → 
 MCP: `render_diagram` with `files: ["/abs/a.svg"]` or `diagrams: [{name, svg: "<svg…"}]`.
 
 The report lists `approximation:` lines — hollow arrowheads (inheritance, aggregation) are filled in PowerPoint, and lines that make a round trip or loop keep the PlantUML path instead of a glued connector. Low fill means PlantUML made a tall or wide layout: add `left to right direction` (or remove it) and export again.
+
+### SVG from other tools
+
+SVG is a drawing format: it has no standard place for "this line connects A and B". Each tool writes that elsewhere, so combo-diagram reads each one in its own way and redraws all of them in the same style.
+
+| SVG from | Where the relations are read | Notes |
+|---|---|---|
+| PlantUML | `data-entity-1/2` on the links | as before |
+| Graphviz (`dot -Tsvg`) | `<title>a->b</title>` of each edge | |
+| Mermaid (tested with 10.9, 11.17, 13.0) | edge ids / `data-ast` | flowchart, class, state, ERD. Sequence is guessed; pie charts become editable slices, legend and text; other charts become a picture, or are guessed when they look like boxes and lines |
+| draw.io | the diagram source inside the SVG | export with **Include a copy of my diagram** on. First page only; icons are not kept |
+| DDBM | the `abc:diagram` data inside the SVG | |
+| anything else | shapes only | `guessed:` in the report — compare the PNG with the original. If no boxes and lines are found, the SVG is placed as a `picture:` that cannot be edited as shapes |
+
+The positions and line paths of the original are kept where the SVG has them. Lines that the source does not attach to a box are reported (draw.io / DDBM ends within about 12 px of a box are glued by position).
+
+#### Which SVG files can be drawn directly
+
+**Boxes, lines and slices are read from the file itself**
+
+- PlantUML (`-tsvg`), Graphviz (`dot -Tsvg`)
+- Mermaid flowchart, class, state, ERD and pie
+- draw.io: exported with **Include a copy of my diagram** on
+- DDBM: SVG that carries the `abc:diagram` data
+- other tools: pie charts whose slices are drawn with arcs
+
+**Anything else may not be read correctly.** It is guessed from shapes (`guessed:`) or placed as one image (`picture:`); names and line ends can be wrong or missing, so compare the PNG with your original.
+
+- draw.io or DDBM exported without the diagram data (the `source missing:` line in the report says how to export again)
+- pie charts drawn with Bezier curves, donut, bar, line and other charts
+- tools we have no sample of and have not tested, such as Visio, Figma and Visual Paradigm
+- SVG whose text was converted to outlines (paths): the words cannot be read
+
+### Known limits and errors (for people and AI agents who fix this)
+
+As of 2026-12-25. Before changing code, add a small SVG with hand-counted expectations to `test/smoke.mjs` and run `npm test`.
+
+| What you see | Why | Code |
+|---|---|---|
+| `guessed:` — wrong names or line ends, text overflowing boxes | unknown tools (and Mermaid sequence diagrams) are read from shapes only | `guess` in `src/svg-import.js` |
+| `picture:` — not editable as shapes; HTML text (`foreignObject`) is missing in PNG and pptx | no boxes and lines found | `fromSvg` |
+| `source missing:` | draw.io / DDBM exported without its data. Detected by traces in the file, so some versions may go unnoticed | `missingSource` |
+| draw.io / DDBM pages after the first are missing; draw.io icons are missing | only boxes and lines of the first page are read | `drawio`, `ddbm` |
+| lines cross each other | the original layout is kept | — |
+| several lines meet at one point of a diamond or oval | extra connection points are added to rectangles and cards only | `finish` in `src/plantuml-svg.js` |
+| a line is drawn as a path and does not follow its boxes | two or more lines between the same boxes, self loops, a glued connector would cross a box, or the source line is away from every box (draw.io / DDBM glue ends within about 12 px) | `finish`, `connector` in `src/layout.js` |
+| hollow arrowheads (inheritance, aggregation) are filled | PowerPoint line-end shapes | `src/pptx.js` |
+| a pie chart is guessed or placed as a picture | drawn with Bezier curves, a donut, or mixed with other shapes | `pie`, `sector` |
+| pie colors look stronger than the original | slice `opacity` is not carried over | `pie` |
+| a color is missing or different | notations such as `hsl()` are not read; `color-mix()` is resolved for pictures and pies only | `color`, `plain` |
+
+PlantUML SVG is left out of the extra connection points so its output does not change (`opt.ports`, `opt.generic`). SVG from Visio, Figma and Visual Paradigm is untested (no samples).
 
 ### Install PlantUML
 
@@ -293,6 +347,7 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 Every pull request runs `npm test` on Linux and Windows with Node 20 and 22 (`.github/workflows/test.yml`) and on macOS with Node 22 (`.github/workflows/macos.yml`). GitHub sometimes runs short of macOS runners, so a release does not wait for macOS; its notes say whether macOS was confirmed when it was published.
 
+- **SVG from other tools** (2026-12-25, no release number yet): `npm test` on Windows 11 Node 26 and in a Linux container with Node 22. 38 sample SVGs from Graphviz, Mermaid (10.9, 11.17, 13.0), draw.io and DDBM; 25 PlantUML sources in the built-in layout are identical to v0.8.0 and 14 of 16 SVG inputs are identical (the other 2 differ only in drawing order). Opened in PowerPoint: boxes move with their lines, also after ungrouping once, lines can be re-attached to the added connection points, and pie angles can be edited.
 - **v0.8.0** (2026-12-23): pptx diagrams are one outer group holding one unit group per box, and ERDs keep cardinalities, key marks and two-line names. Cardinalities checked against the source of a test ERD, and real diagrams compared with v0.7.0. A generated pptx (three ERDs, one architecture diagram) was opened in PowerPoint: after ungrouping once, a dragged box took its texts and lines along.
 - **v0.7.0** (2026-12-23): folds long flows, and fixes decision arrows that started away from the diamond and `yes` branches drawn to the side in Korean diagrams. 106 real diagrams compared with v0.6.1: only folded diagrams and corrected line ends differ. Not opened in PowerPoint itself.
 - **v0.6.1** (2026-12-23): "\n" in decision flows, use cases and labels is no longer printed as characters or dropped, and a fill color given in the .puml is honored (red / orange / yellow = accent, white, gray, blue, green and purple = that color) in both layouts. 81 real diagrams were compared with v0.6.0: only those using "\n" or such colors changed. Also run after installing Java, PlantUML and Graphviz as above on clean Linux containers.
@@ -301,7 +356,7 @@ Every pull request runs `npm test` on Linux and Windows with Node 20 and 22 (`.g
 - **v0.4.0** `--layout plantuml` (PlantUML 1.2026.10, Windows 11): 6 examples (4 by PlantUML, 2 sequence by built-in); missing PlantUML and a syntax error both fall back to the built-in layout with a report line; default output byte-identical to v0.3.0 for 20 inputs (71 files).
 - **PlantUML SVG input** (1.2026.10): class, state, ERD, activity with swimlanes / while / fork, mindmap — boxes and glued lines counted against the .puml, pptx rendered with IeumOffice.
 - **MCP over stdio** (Windows 11, Node 26): initialize, tools/list, repeated tools/call; pptx opened with python-pptx.
-- **Not yet tested**: opening in PowerPoint itself, Claude Desktop.
+- **Not yet tested**: Claude Desktop, PowerPoint for macOS.
 
 ## Credits
 

@@ -99,6 +99,12 @@ export function placeDiagram(deck, spot, item, o) {
   const t = spot.target, xml = spot.xml;
   const out = t && !t.hidden ? xml.slice(0, t.start) + s.sp.join("") + xml.slice(t.end) : t ? xml.slice(0, t.end) + s.sp.join("") + xml.slice(t.end) : xml.replace(/<\/p:spTree>(?![\s\S]*<\/p:spTree>)/, () => s.sp.join("") + "</p:spTree>");
   deck.files[spot.slidePath] = strToU8(out);
+  // 그림 그대로 넣은 SVG: 그림 파일 · 그 쪽의 관계 · 파일 종류 목록에 한 줄씩 더한다
+  if (s.media.length) {
+    const rp = spot.slidePath.replace(/([^/]+)$/, "_rels/$1.rels"), base = path.posix.basename(spot.slidePath, ".xml"); let rx = deck.txt(rp) || '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+    for (const m of s.media) { const f = "combo_" + base + "_" + m.rid + ".png"; deck.files["ppt/media/" + f] = m.png; rx = rx.replace("</Relationships>", '<Relationship Id="' + m.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/' + f + '"/></Relationships>'); }
+    deck.files[rp] = strToU8(rx); const ct = deck.txt("[Content_Types].xml"); if (!/Extension="png"/i.test(ct)) deck.files["[Content_Types].xml"] = strToU8(ct.replace(/<Types[^>]*>/, t => t + '<Default Extension="png" ContentType="image/png"/>'));
+  }
   return { pt: [small * sc / 12700, big * sc / 12700], size: [gw / 914400, gh / 914400], warn };
 }
 

@@ -6,23 +6,23 @@ import { C, roleKind, fillKind, colorOf } from "./style.js";
 
 const ENT = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'" };
 const unesc = s => s.replace(/&(amp|lt|gt|quot|apos);|&#(\d+);|&#x([0-9a-f]+);/gi, (m, n, d, h) => n ? ENT[m] : String.fromCodePoint(d ? +d : parseInt(h, 16)));
-function tree(src) {
+export function tree(src) {
   // 아주 작은 XML 읽기: PlantUML SVG 는 변환(transform) 없이 절대 좌표만 쓴다
-  const root = { tag: "#root", a: {}, kids: [] }, st = [root];
+  const root = { tag: "#root", a: {}, kids: [], text: "", parts: [] }, st = [root];   // parts: 글과 자식을 적힌 차례대로(svg-import.js 가 <br> · <tspan> 차례를 볼 때 쓴다)
   const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<(\/?)([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g;
   let m;
   while ((m = re.exec(src))) {
     if (m[3]) {
       if (m[2]) { while (st.length > 1 && st.pop().tag !== m[3]); continue; }
       const a = {}; for (const [, k, v1, v2] of m[4].matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) a[k] = unesc(v1 ?? v2);
-      const el = { tag: m[3], a, kids: [], text: "" }; st[st.length - 1].kids.push(el); if (!m[5]) st.push(el);
-    } else if (m[6] != null || m[1] != null) { const t = m[1] ?? unesc(m[6]); if (st.length > 1) st[st.length - 1].text += t; }
+      const el = { tag: m[3], a, kids: [], text: "", parts: [] }; st[st.length - 1].kids.push(el); st[st.length - 1].parts.push(el); if (!m[5]) st.push(el);
+    } else if (m[6] != null || m[1] != null) { const t = m[1] ?? unesc(m[6]); if (st.length > 1) { st[st.length - 1].text += t; st[st.length - 1].parts.push(t); } }
   }
   return root;
 }
 const num = v => parseFloat(v) || 0;
-const nums = s => (s.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) || []).map(Number);
-function pathPts(d) {
+export const nums = s => (s.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) || []).map(Number);
+export function pathPts(d) {
   // M · L · H · V · C · Q · Z (절대 · 상대) → 점 목록(곡선은 잘게 나눔)
   const out = []; let cur = [0, 0], start = [0, 0], closed = false;
   const cub = (p0, p1, p2, p3, n = 8) => { for (let k = 1; k <= n; k++) { const t = k / n, a = (1 - t) ** 3, b = 3 * (1 - t) ** 2 * t, c = 3 * (1 - t) * t * t, e = t ** 3; out.push([a * p0[0] + b * p1[0] + c * p2[0] + e * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + e * p3[1]]); } };
@@ -57,12 +57,12 @@ function ptsOf(e) {
   if (e.tag === "path") return pathPts(e.a.d || "").pts;
   return [];
 }
-const area = g => g ? g.w * g.h : 0;
-const inside = (p, r, m = 0) => p[0] >= r.x - m && p[0] <= r.x + r.w + m && p[1] >= r.y - m && p[1] <= r.y + r.h + m;
-const onEdge = (p, r, m = 2.5) => inside(p, r, m) && !inside(p, { x: r.x + m, y: r.y + m, w: r.w - 2 * m, h: r.h - 2 * m });
-const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const area = g => g ? g.w * g.h : 0;
+export const inside = (p, r, m = 0) => p[0] >= r.x - m && p[0] <= r.x + r.w + m && p[1] >= r.y - m && p[1] <= r.y + r.h + m;
+export const onEdge = (p, r, m = 2.5) => inside(p, r, m) && !inside(p, { x: r.x + m, y: r.y + m, w: r.w - 2 * m, h: r.h - 2 * m });
+export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function segDist(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy; const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)) : 0; return dist(p, [a[0] + t * dx, a[1] + t * dy]); }
-const polyDist = (p, pts) => { let m = Infinity; for (let i = 0; i + 1 < pts.length; i++) m = Math.min(m, segDist(p, pts[i], pts[i + 1])); return pts.length === 1 ? dist(p, pts[0]) : m; };
+export const polyDist = (p, pts) => { let m = Infinity; for (let i = 0; i + 1 < pts.length; i++) m = Math.min(m, segDist(p, pts[i], pts[i + 1])); return pts.length === 1 ? dist(p, pts[0]) : m; };
 function textOf(e, tw) {
   const size = num(e.a["font-size"]) || 13, t = e.text.replace(/\s+/g, " ").trim(), x = num(e.a.x), y = num(e.a.y), w = num(e.a.textLength) || tw(t, size);
   const anc = e.a["text-anchor"] || "start", x0 = anc === "middle" ? x - w / 2 : anc === "end" ? x - w : x;
@@ -81,12 +81,13 @@ function cardinality(lines, circles) {
   if (apex) return circles ? "N" : lines.length > 3 ? "1..N" : "N";
   return circles && lines.length >= 2 ? "0..1" : !circles && lines.length === 3 ? "1" : null;
 }
-const QTY = /^(?:\d+|[*nNmM])(?:\s*\.\.\s*(?:\d+|[*nNmM]))?$/;   // "1" -- "0..*" 로 직접 적은 관계 수
+export const QTY = /^(?:\d+|[*nNmM])(?:\s*\.\.\s*(?:\d+|[*nNmM]))?$/;   // "1" -- "0..*" 로 직접 적은 관계 수
 const rectHit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const pathHit = (pts, r) => pts.slice(1).some((q, i) => { const p = pts[i], k = Math.max(1, Math.ceil(dist(p, q) / 2)); for (let j = 0; j <= k; j++) if (inside([p[0] + (q[0] - p[0]) * j / k, p[1] + (q[1] - p[1]) * j / k], r)) return true; return false; });
 
+const DEF = ["#f1f1f1", "#fefece", "#ffffff", "#fff", "#e2e2f0", "#181818", "#222222", "#222", "#555555", "#555"];   // PlantUML 기본색
 export function fromPlantumlSvg(src, tw, rich, opt = {}) {
-  const root = tree(src), svg = (function find(e) { if (e.tag === "svg") return e; for (const k of e.kids) { const r = find(k); if (r) return r; } return null; })(root);
+  const root = typeof src === "string" ? tree(src) : src, svg = (function find(e) { if (e.tag === "svg") return e; for (const k of e.kids) { const r = find(k); if (r) return r; } return null; })(root);
   if (!svg) throw new Error("not an SVG file");
   const vb = nums(svg.a.viewBox || ""), W = vb.length === 4 ? vb[2] : num(svg.a.width), H = vb.length === 4 ? vb[3] : num(svg.a.height);
   const type = (svg.a["data-diagram-type"] || "").toUpperCase(), d = new D(W, H, rich); d.routes = 0; d.imported = true;
@@ -95,7 +96,6 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
   const groups = []; (function walk(e) { for (const k of e.kids) if (k.tag === "g" && /\b(entity|start_entity|end_entity|cluster|link)\b/.test(k.a.class || "")) groups.push(k); else if (k.kids?.length) walk(k); })(svg);
   const kindOf = name => rich ? roleKind({ kind: "rectangle", name, sub: "" }, rich) : "";
   // .puml 에서 준 색: PlantUML 기본 채움(#F1F1F1 · #FEFECE 등)이 아니면 내장 배치와 같은 규칙(fillKind)으로. 흰색도 준 색으로 본다(2026-12-23)
-  const DEF = ["#f1f1f1", "#fefece", "#ffffff", "#fff", "#e2e2f0", "#181818", "#222222", "#222", "#555555", "#555"];
   const given = (e, k) => { let f = fillOf(e); if (f && /^#[0-9a-f]{3}$/.test(f)) f = "#" + [...f.slice(1)].map(c => c + c).join(""); if (!f || (f !== "#ffffff" && DEF.includes(f)) || !/^#[0-9a-f]{6}$/.test(f)) return k; return f === "#feffdd" ? "ext" : fillKind(f, rich) || k; };  // #FEFFDD = PlantUML 메모 기본색(준 색이 아님) → 회색
   const strokeOf = e => (/stroke:s*(#[0-9A-Fa-f]{6})/.exec(e.a.style || "") || [, e.a.stroke])[1];
   const kinds = {};
@@ -105,8 +105,8 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
   for (const g of groups.filter(g => /\bcluster\b/.test(g.a.class))) {
     const els = flatten(g); els.forEach(e => used.add(e));
     const shape = els.filter(e => ["rect", "polygon", "path"].includes(e.tag)).map(e => [e, geo(e)]).sort((a, b) => area(b[1]) - area(a[1]))[0];
-    if (!shape) continue; const r = shape[1], t = texts(els)[0];
-    zones.push({ ...r, label: t ? t.t : "" });
+    if (!shape) continue; const r = shape[1], ts = texts(els), st = ts.filter(t => /^«.*»$/.test(t.t)), nm = ts.filter(t => !st.includes(t));
+    zones.push({ ...r, label: [...nm, ...st].map(t => t.t).join(" ") });
   }
   for (const g of groups.filter(g => /\b(entity|start_entity|end_entity)\b/.test(g.a.class))) {
     const els = flatten(g); els.forEach(e => used.add(e));
@@ -199,6 +199,7 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
     if (f.e.tag === "rect" && Math.min(r.w, r.h) <= 8 && dark(f.e)) { boxes[id] = r; d.solid(id, r.x, r.y, r.w, r.h, "rect", false); continue; }
     const inner = loose.filter(t => !taken.has(t) && inside([t.cx, t.cy], r, 1)); inner.forEach(t => taken.add(t));
     if (!inner.length && free.some(g => g !== f && !g.skip && inside([g.r.x + g.r.w / 2, g.r.y + g.r.h / 2], r) && area(g.r) < area(r))) { zones.push({ ...r, label: "" }); continue; }
+    if (opt.generic && free.some(g => g !== f && !g.skip && g.r.w > 14 && g.r.h > 14 && inside([g.r.x, g.r.y], r) && inside([g.r.x + g.r.w, g.r.y + g.r.h], r) && area(g.r) < area(r) * 0.8)) { inner.sort((a, b) => a.y - b.y); const top = inner.filter(t => t.y < r.y + 40 && t.y - inner[0].y < 2); inner.forEach(t => { if (!top.includes(t)) taken.delete(t); }); zones.push({ ...r, label: top.map(t => t.t).join(" ") }); continue; }   // 모르는 SVG: 다른 상자를 품은 상자는 이름이 있어도 구역
     boxes[id] = r; inner.sort((a, b) => a.y - b.y || a.x - b.x);
     if (f.e.tag === "polygon" && ptsOf(f.e).length >= 4 && ptsOf(f.e).length <= 7 && !(Math.abs(ptsOf(f.e)[0][1] - r.y) < 0.6 && Math.abs(ptsOf(f.e)[0][0] - r.x) < 0.6)) { d.diamond(id, r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, inner.map(t => t.t), inner[0]?.size || 11, false); if (ptsOf(f.e).length >= 6) d.ops[d.ops.length - 1].hex = true; }
     else if (f.e.tag === "ellipse" || f.e.tag === "circle") d.oval(id, r.x, r.y, r.w, r.h, inner.map(t => t.t), inner[0]?.size || 12, given(f.e, ""), false);
@@ -232,20 +233,49 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
   }
   for (const h of heads) if (!h.used || h.mid) d.poly(h, C.MUTED);
 
-  // 그리기: 구역 → 선 → 글
-  zones.sort((a, b) => area(b) - area(a)).forEach((z, i) => { d.ops.unshift({ k: "zone", x: z.x, y: z.y, w: z.w, h: z.h, label: "", tone: rich ? i : null }); if (z.label) labels.push({ t: z.label, x: z.x + 8, y: z.y + 16, size: 12, bold: true, anchor: "start" }); });
+  return finish({ d, boxes, kinds, zones, lines, labels, note, tw, rich, opt, W, H, type });
+}
+
+// 그리기: 구역 → 선 → 글. 상자는 부르는 쪽이 이미 d 에 넣었다. 다른 도구의 SVG(svg-import.js)도 이 함수로 그린다
+export function finish({ d, boxes, kinds, zones, lines, labels, note, tw, rich, opt, W, H, type }) {
+  zones.sort((a, b) => area(b) - area(a)).map((z, i) => [z, i]).reverse().forEach(([z, i]) => { d.ops.unshift({ k: "zone", x: z.x, y: z.y, w: z.w, h: z.h, label: "", tone: rich ? i : null }); if (z.label) labels.push({ t: z.label, x: z.x + 8, y: z.y + 16, size: 12, bold: true, anchor: "start" }); });
   let glued = 0; const drawn = [];
   // 같은 두 상자를 잇는 선이 둘 이상이면(왕복 등) 붙는 연결선이 겹치므로 PlantUML 경로를 그대로 쓴다
   const pair = L => [L.a, L.b].sort().join("|"), cnt = {}; for (const L of lines) if (L.a && L.b) cnt[pair(L)] = (cnt[pair(L)] || 0) + 1;
   const selfCross = (pts, A, B, S, E) => { for (let i = 0; i + 1 < pts.length; i++) { const [p, q] = [pts[i], pts[i + 1]], k = Math.max(1, Math.ceil(dist(p, q) / 3));
       for (let j = 0; j <= k; j++) { const r = [p[0] + (q[0] - p[0]) * j / k, p[1] + (q[1] - p[1]) * j / k]; if (dist(r, S) < 5 || dist(r, E) < 5) continue; for (const R of [A, B]) if (inside(r, { x: R.x + 3, y: R.y + 3, w: R.w - 6, h: R.h - 6 })) return true; } } return false; };
+  // 다른 도구의 SVG: 한 상자의 같은 변에 서로 다른 자리로 닿는 선들은 변 가운데 한 점에 모으면 겹친다 → 원본 자리를 연결점으로 더한다.
+  // PlantUML SVG 는 지금까지의 결과를 바꾸지 않으려고 대상에서 뺀다
+  const at = new Map();   // 선 → [시작 끝, 도착 끝] 의 { side, t }
+  if (opt.ports || opt.generic) {
+    const spot = {};
+    for (const L of lines) for (const k of [0, 1]) {
+      const id = k ? L.b : L.a, R = boxes[L.a] && boxes[L.b] && L.a !== L.b && boxes[id], op = R && d.ops.find(o => o.id === id); if (!op || (op.k !== "node" && op.k !== "card")) continue;
+      const [x, y] = k ? L.pts[L.pts.length - 1] : L.pts[0], g = [y - R.y, x - R.x, R.y + R.h - y, R.x + R.w - x].map(Math.abs), side = g.indexOf(Math.min(...g)), len = side % 2 ? R.h : R.w;
+      (spot[id + "\n" + side] ||= []).push({ L, k, side, len, t: Math.max(0.05, Math.min(0.95, (side % 2 ? y - R.y : x - R.x) / len)) });
+    }
+    for (const E of Object.values(spot)) if ((Math.max(...E.map(e => e.t)) - Math.min(...E.map(e => e.t))) * E[0].len > 6)
+      for (const e of E) if (Math.abs(e.t - 0.5) * e.len > 3) { if (!at.has(e.L)) at.set(e.L, []); at.get(e.L)[e.k] = e; }
+    // 원본이 곧은 선인데 한쪽 끝만 옮기면 없던 꺾임이 생긴다 → 다른 끝도 원본 자리에 둔다
+    for (const [L, p] of at) {
+      if (L.pts.length !== 2 || (p[0] && p[1])) continue; const k = p[0] ? 1 : 0, e = Object.values(spot).flat().find(e => e.L === L && e.k === k), [a, b] = L.pts;
+      if (e && (Math.abs(a[0] - b[0]) < 1 || Math.abs(a[1] - b[1]) < 1)) p[k] = e;
+    }
+  }
+  const pin = (R, p) => (p ? { ...R, at: { [p.side]: p.t } } : R);
+  // 쓴 연결점을 상자에 적고 그 번호(0~3 은 네 변의 가운데)를 돌려준다
+  const port = (id, R, side) => {
+    const t = R.at?.[side]; if (t == null) return side;
+    const op = d.ops.find(o => o.id === id), p = [[t, 0], [0, t], [t, 1], [1, t]][side], S = (op.sites ||= []);
+    let i = S.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.005); if (i < 0) i = S.push(p) - 1; return 4 + i;
+  };
   for (const L of lines) {
-    const lc = L.col && !DEF.includes(L.col.toLowerCase()) ? colorOf(L.col, C.MUTED) : null, c = lc || (rich && kinds[L.a] === "user" ? C.LINK : C.MUTED), width = L.dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.3), A = boxes[L.a], B = boxes[L.b];
+    const lc = L.col && !DEF.includes(L.col.toLowerCase()) ? colorOf(L.col, C.MUTED) : null, c = lc || (rich && kinds[L.a] === "user" ? C.LINK : C.MUTED), width = L.dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.3), A = pin(boxes[L.a], at.get(L)?.[0]), B = pin(boxes[L.b], at.get(L)?.[1]);
     const others = Object.entries(boxes).filter(([k]) => k !== L.a && k !== L.b).map(([, r]) => r);
     let cn = opt.lines !== "route" && A && B && L.a !== L.b && cnt[pair(L)] === 1 ? connector(A, B, L.pts, axis(L.pts) ? "ortho" : "spline", others) : null;
     if (cn && selfCross(cn.pts, A, B, cn.S, cn.E)) cn = null;
-    if (cn) { d.line(cn.pts, c, { dash: L.dash, width, arrow: !!L.head, head: L.head, conn: { a: L.a, b: L.b, sa: cn.sa, sb: cn.sb, S: cn.S, E: cn.E, orient: cn.orient, type: cn.type, adj: cn.adj } }); glued++; drawn.push([L, cn.pts]); }
-    else { d.line(L.pts, L.flat && !A && !B && !L.head ? C.GRID : c, { dash: L.dash, width, arrow: !!L.head, head: L.head }); if (A || B) d.routes++; drawn.push([L, L.pts]); }
+    if (cn) { d.line(cn.pts, c, { dash: L.dash, width, arrow: !!L.head, head: L.head, conn: { a: L.a, b: L.b, sa: port(L.a, A, cn.sa), sb: port(L.b, B, cn.sb), S: cn.S, E: cn.E, orient: cn.orient, type: cn.type, adj: cn.adj } }); glued++; drawn.push([L, cn.pts]); }
+    else { d.line(L.pts, L.flat && !A && !B && !L.head ? C.GRID : c, { dash: L.dash, width, arrow: !!L.head, head: L.head }); if (A || B || L.known) d.routes++; drawn.push([L, L.pts]); }
   }
   // 관계 수를 선 끝 옆, 상자 바로 밖에 둔다. 상자 · 다른 글 · 선과 가장 덜 겹치는 자리를 고르고, 상자에 딸린 글(ends)로 넘겨 상자와 함께 옮겨지게 한다
   const textBox = t => ({ x: t.x ?? t.cx, y: t.y - t.size, w: t.w || tw(t.t, t.size), h: t.size * 1.3 }), taken2 = labels.map(textBox), QS = 12;
