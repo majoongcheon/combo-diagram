@@ -15,13 +15,15 @@ export function seqDiagram(P, tw, rich) {
   const ids = [...P.order];
   // 선언하지 않은 참여자는 메시지나 note over 에 처음 나온 차례로 더한다(PlantUML 과 같다). 전에는 note 만 있는 참여자의 좌표가 NaN 이 되었다(PR #19 에 남긴 결함)
   for (const s of P.steps) for (const x of s[0] === "msg" ? [P.edges[s[1]].a, P.edges[s[1]].b] : s[0] === "note" ? [s[1], s[2]] : []) if (!P.parts[x]) { P.parts[x] = { kind: "participant", name: x, sub: "" }; ids.push(x); }
+  // 참여자가 하나도 없으면 틀을 그릴 자리가 없다(PlantUML 은 문법 오류): 빈 그림과 그리지 못한 틀의 이름을 돌려준다. 전에는 좌표가 NaN 이 되었다(v0.9.2)
+  if (!ids.length) { const d = new D(98, 48, rich); d.noFrames = P.steps.filter(s => FRAMES.has(s[0])).map(s => (s[0] + " " + s[1]).trim()); return d; }
   const idx = Object.fromEntries(ids.map((a, i) => [a, i]));
   const parts = ids.map(a => { const p = P.parts[a]; return [p.name, p.sub, p.kind === "actor" ? (roleKind(p, rich) === "user" ? "user" : "actor") : roleKind(p, rich)]; });
   const steps = [];
   for (const s of P.steps) {
     if (s[0] === "msg") { const e = P.edges[s[1]], a = idx[e.a], b = idx[e.b];
       const dflt = ["actor", "user"].includes(parts[a][2]) || ["actor", "user"].includes(parts[b][2]) ? C.LINK : C.MUTED;
-      const c = colorOf(e.col, dflt), t = circ(e.t); steps.push(a === b ? ["s", a, t, c] : ["m", a, b, t, c, e.dashSeq]); }
+      const c = colorOf(e.col, dflt), t = circ(e.t); steps.push(a === b ? ["s", a, t, c, e.both] : ["m", a, b, t, c, e.dashSeq, e.both]); }
     else if (s[0] === "note") steps.push(["note", idx[s[1]], idx[s[2]], s[3]]);
     else steps.push(s);
   }
@@ -37,7 +39,16 @@ export function seqDiagram(P, tw, rich) {
       if (have < need) { const k = gaps.length - i + 1, add = (need - have) / k; for (let j = i; j < gaps.length; j++) gaps[j] += add; rmar += add; } }
   }
   const px = [bws[0] / 2 + 20]; for (const g of gaps) px.push(px[px.length - 1] + g);
-  const W = px[px.length - 1] + rmar;
+  let W = px[px.length - 1] + rmar;
+  const cond = t => t ? "[" + t + "]" : "";  // 말이 없으면 대괄호도 그리지 않는다
+  const tabOf = st => Math.max(40, tw(st[0], 11) + 12), guardOf = (st, els) => Math.max(tw(cond(st[1]), 11), ...els.map(es => tw(cond(es[1]), 11)));
+  // 안에 메시지 · 메모가 없는 틀(v0.9.2): PlantUML 처럼 첫 참여자 자리에서 시작해 글이 들어가는 너비로 그린다. 전에는 알리지 않고 뺐다. bare: 그 틀 → 오른쪽 끝
+  const bare = new Map(), open = [];
+  for (const st of steps) {
+    if (FRAMES.has(st[0])) open.push({ st, els: [], used: false }); else if (st[0] === "else") open[open.length - 1].els.push(st);
+    else if (st[0] !== "end") for (const f of open) f.used = true;
+    else { const f = open.pop(); if (!f.used) { const hi = Math.max(px[0] + 60, px[0] - 60 + guardOf(f.st, f.els) + tabOf(f.st) + 30); bare.set(f.st, hi); W = Math.max(W, hi + 8); } }
+  }
   let y = 72, lay = [];
   for (const st of steps) {
     const k = st[0];
@@ -53,7 +64,7 @@ export function seqDiagram(P, tw, rich) {
   for (const [st, yy] of lay) {
     if (FRAMES.has(st[0])) cur.push({ st, y: yy, idx: new Set(), els: [], ext: 0 });
     else if (st[0] === "else") cur[cur.length - 1].els.push([st, yy]);
-    else if (st[0] === "end") { const f = cur.pop(); f.y2 = yy; frames.push(f); }
+    else if (st[0] === "end") { const f = cur.pop(); f.y2 = yy; frames.push(f); if (bare.has(f.st)) for (const g of [f, ...cur]) { g.idx.add(0); g.ext = Math.max(g.ext, bare.get(f.st)); } }
     else if (cur.length) {
       let ids, ext;
       if (st[0] === "s") { ids = [st[1]]; ext = px[st[1]] + 54 + tw(st[2], 12) + 12; }
@@ -62,20 +73,19 @@ export function seqDiagram(P, tw, rich) {
       for (const f of cur) { ids.forEach(i => f.idx.add(i)); f.ext = Math.max(f.ext, ext); }
     }
   }
-  const cond = t => t ? "[" + t + "]" : "";  // 말이 없으면 대괄호도 그리지 않는다
   for (const f of frames) {
-    if (!f.idx.size) continue; const xs = [...f.idx].map(i => px[i]);
+    const xs = [...f.idx].map(i => px[i]);
     let lo = Math.min(...xs) - 60, hi = Math.max(Math.max(...xs) + 60, f.ext);
-    const guard = Math.max(tw(cond(f.st[1]), 11), ...f.els.map(([es]) => tw(cond(es[1]), 11))), tabW = Math.max(40, tw(f.st[0], 11) + 12);
+    const guard = guardOf(f.st, f.els.map(([es]) => es)), tabW = tabOf(f.st);
     hi = Math.max(hi, lo + guard + tabW + 30); lo = Math.max(lo, 8); hi = Math.min(hi, W - 8);
     d.frame(lo, f.y - 16, hi - lo, f.y2 - f.y + 10, f.st[0], tabW);
     if (f.st[1]) d.label(lo + tabW + 8, f.y - 3, cond(f.st[1]), C.INK, 11, "start", false, true);
     for (const [es, ey] of f.els) { d.line([[lo, ey - 18], [hi, ey - 18]], C.GRID, { dash: true, arrow: false, width: 1 }); if (es[1]) d.label(lo + 8, ey - 3, cond(es[1]), C.INK, 11, "start", false, true); }
   }
   for (const [st, yy] of lay) {
-    if (st[0] === "m") { const [, a, bb, t, c, dash] = st, x1 = px[a], x2 = px[bb], dd = x2 > x1 ? 1 : -1;
-      d.line([[x1, yy], [x2 - dd * 2, yy]], c, { dash, width: dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.4) }); d.label((x1 + x2) / 2, yy - 6, t, c, 12); }
-    else if (st[0] === "s") { const [, a, t, c] = st, x = px[a]; d.line([[x, yy], [x + 40, yy], [x + 40, yy + 20], [x + 3, yy + 20]], c, { width: 1.4 }); d.label(x + 50, yy + 15, t, c, 12, "start", true); }
+    if (st[0] === "m") { const [, a, bb, t, c, dash, both] = st, x1 = px[a], x2 = px[bb], dd = x2 > x1 ? 1 : -1;
+      d.line([[both ? x1 + dd * 2 : x1, yy], [x2 - dd * 2, yy]], c, { dash, tail: both && "tri", width: dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.4) }); d.label((x1 + x2) / 2, yy - 6, t, c, 12); }
+    else if (st[0] === "s") { const [, a, t, c, both] = st, x = px[a]; d.line([[both ? x + 3 : x, yy], [x + 40, yy], [x + 40, yy + 20], [x + 3, yy + 20]], c, { width: 1.4, tail: both && "tri" }); d.label(x + 50, yy + 15, t, c, 12, "start", true); }
     else if (st[0] === "note") { const [, a, bb, t] = st, lo = Math.min(px[a], px[bb]) - 60; let hi = Math.max(px[a], px[bb]) + 60; hi = Math.max(hi, lo + tw(t, 12) + 30);
       d.bar(Math.max(8, lo), yy - 14, Math.min(W - 8, hi) - Math.max(8, lo), 24, t); }
   }
@@ -186,8 +196,8 @@ export function connector(A, B, route, splines, others) {
   for (const [sa, sb] of pairs) { const c = tryC(sa, sb, "straight"); if (c) return c; }
   return null;
 }
-// 선을 구역 테두리에서 자른다: 구역 안 상자까지 간 Graphviz 경로에서 구역 밖 부분만 남긴다. end: 끝 쪽이 구역이면 참
-function clip(poly, z, end) {
+// 선을 구역 테두리에서 자른다: 구역 안 상자까지 간 Graphviz 경로에서 구역 밖 부분만 남긴다. end: 끝 쪽이 구역이면 참. plantuml-svg.js 도 쓴다
+export function clip(poly, z, end) {
   const p = end ? poly : [...poly].reverse(), i = p.findIndex(q => hit(q, z, 0)); if (i < 1) return poly;
   const [a, b] = [p[i - 1], p[i]], t = Math.max(0, ...[0, 1].flatMap(k => { const lo = k ? z.y : z.x, hi = lo + (k ? z.h : z.w), dd = b[k] - a[k]; return a[k] < lo ? [(lo - a[k]) / dd] : a[k] > hi ? [(hi - a[k]) / dd] : []; }));
   const out = [...p.slice(0, i), [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]]; return end ? out : out.reverse();
@@ -201,7 +211,7 @@ export async function graphDiagram(P, splines, tw, rich, opt = {}) {
     const za = zoneOf(e.a), zb = zoneOf(e.b); if (za < 0 && zb < 0) return { a: e.a, b: e.b, za, zb };
     const A = za < 0 ? new Set([e.a]) : inside(za), B = zb < 0 ? new Set([e.b]) : inside(zb);
     const why = !A.size || !B.size ? "the zone is empty" : [...A].some(x => B.has(x)) ? "one end is inside the other" : "";
-    if (why) { undrawn.push('"' + e.a + " --> " + e.b + (e.t ? " : " + e.t : "") + '" (' + why + ")"); return null; }
+    if (why) { undrawn.push('"' + e.a + (e.both ? " <--> " : " --> ") + e.b + (e.t ? " : " + e.t : "") + '" (' + why + ")"); return null; }
     // 대표: 들어가는 선은 구역 흐름의 첫 상자, 나오는 선은 마지막 상자
     const first = [...B].find(x => !P.edges.some(k => k.b === x && B.has(k.a))) || [...B][0], last = [...A].reverse().find(x => !P.edges.some(k => k.a === x && A.has(k.b))) || [...A].at(-1);
     return { a: za < 0 ? e.a : last, b: zb < 0 ? e.b : first, za, zb, A, B };
@@ -261,7 +271,7 @@ export async function graphDiagram(P, splines, tw, rich, opt = {}) {
     const st = E.t.toLowerCase(); let c, dash;
     if (st.includes("include") || st.includes("extend")) { c = C.ACC; dash = true; }
     else { const pa = P.parts[E.a]; const human = pa?.kind === "actor" && (rich ? isHuman(pa) : E.a === P.order[0]); c = colorOf(E.col, human ? C.LINK : C.MUTED); dash = E.dashGraph; }
-    const width = dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.3);
+    const width = dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.3), tail = E.both && "tri";
     let RA = rect[E.a], RB = rect[E.b], poly = routes[i];
     if (N.za >= 0) { RA = zoneEnd(N.za, RB || zones.find(v => v.ci === N.zb)); poly = clip(poly, RA, false); }
     if (N.zb >= 0) { RB = zoneEnd(N.zb, RA); poly = clip(poly, RB, true); }
@@ -269,8 +279,8 @@ export async function graphDiagram(P, splines, tw, rich, opt = {}) {
     const others = Object.entries(rect).filter(([k]) => k !== E.a && k !== E.b && !N.A?.has(k) && !N.B?.has(k)).map(([, r]) => r);
     const cn = opt.lines === "route" || E.a === E.b ? null : link ? link.conn : connector(RA, RB, poly, splines, others);
     let path;
-    if (cn) { d.line(cn.pts, c, { dash, width, conn: { a: ia, b: ib, sa: cn.sa, sb: cn.sb, S: cn.S, E: cn.E, orient: cn.orient, type: cn.type, adj: cn.adj } }); path = cn.pts; }
-    else { path = link ? link.pts : touch(touch(poly, RA, P.parts[E.a]?.kind, false), RB, P.parts[E.b]?.kind, true); d.line(path, c, { dash, width }); d.routes++; }
+    if (cn) { d.line(cn.pts, c, { dash, width, tail, conn: { a: ia, b: ib, sa: cn.sa, sb: cn.sb, S: cn.S, E: cn.E, orient: cn.orient, type: cn.type, adj: cn.adj } }); path = cn.pts; }
+    else { path = link ? link.pts : touch(touch(poly, RA, P.parts[E.a]?.kind, false), RB, P.parts[E.b]?.kind, true); d.line(path, c, { dash, width, tail }); d.routes++; }
     if (E.t) { const [mx, my] = pathMid(link && !link.conn ? longest(path) : path); elab.push([mx, my + 4, lab(E.t), c]); }
   });
   for (const a of Object.keys(rect)) {
