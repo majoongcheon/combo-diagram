@@ -1,5 +1,5 @@
 # 구조에서의 위치: PR · main push 때 GitHub 가 실행한다. test/smoke.mjs(npm test)를 Linux · Windows 에서 돌린다.
-# macOS 는 실행기가 부족하면 전체가 실패로 남아 macos.yml 로 나눴다(2026-12-23). 저장하는 것 없음, 비밀값 없음.
+# macOS 는 여기서 돌리지 않는다. 필요할 때 macos.yml 을 손으로 돌린다(2026-12-26). 저장하는 것 없음, 비밀값 없음.
 name: test
 on:
   pull_request:

@@ -87,10 +87,10 @@ export function drawDiagram(s, d, ox, oy, sc, tw) {
     }, [X(x0), Y(y0), L(x1 - x0), L(y1 - y0)]);
   });
   for (const op of d.ops) {
-    if (op.k === "zone") { const [f, st] = zoneCol(op.tone); back.push(() => s.shape({ name: "Zone", geom: "roundRect", adj: 0.03, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(1) })); }
+    if (op.k === "zone") { const [f, st] = zoneCol(op.tone); back.push(() => s.shape({ id: op.id, name: "Zone", geom: "roundRect", adj: 0.03, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(1) })); }
     else if (op.k === "frame") {
       back.push(() => s.shape({ name: "Frame", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), line: "#7F899C", lw: L(1) }));
-      fronts.push(() => s.shape({ name: "Frame tab", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(40), h: L(18), fill: "#EBEDF1", paras: [{ t: op.tab, pt: PT(11), bold: true, color: C.INK }], text: { fit: false } }));
+      fronts.push(() => s.shape({ name: "Frame tab", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.tabW), h: L(18), fill: "#EBEDF1", paras: [{ t: op.tab, pt: PT(11), bold: true, color: C.INK }], text: { fit: false } }));
     } else if (op.k === "node") {
       const [f, st] = nodeCol(op.kind);
       const paras = [{ t: op.title, pt: PT(op.size), bold: op.bold !== false, color: C.INK }].concat(op.sub ? [{ t: op.sub, pt: PT(op.size - 3), color: C.MUTED }] : []);

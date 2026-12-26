@@ -121,8 +121,8 @@ node bin/cli.js a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT
 
 | 그림 | 알아보는 조건 | 주요 줄 |
 |---|---|---|
-| 순서 | `participant`, 또는 `alt` / `opt` | `A -> B : 1. text`, `A --> B`(응답), `alt / else / end`, `note over A, B : text` |
-| 유스케이스 · 구성 | 그 밖 | `actor`, `usecase`, `rectangle`, `database`, `rectangle "zone" { … }`, `A ..> B : <<include>>`, `left to right direction` |
+| 순서 | `participant`, 또는 `alt` / `opt` / `loop` 같은 틀 낱말 | `A -> B : 1. text`, `A --> B`(응답), `alt / else / end`(`opt` · `loop` · `par` · `group` · `critical` · `break` 도 되고, 틀에 그 낱말이 나옴), `note over A, B : text` |
+| 유스케이스 · 구성 | 그 밖 | `actor`, `usecase`, `rectangle`, `database`, `rectangle "zone" as Z { … }`(`node` · `component` · `database` 도 됨, 구역 안에 구역을 둘 수 있고, `A --> Z` 는 구역 테두리에서 끝남), `A ..> B : <<include>>`, `left to right direction` |
 | 판정 흐름 | `:text;` 또는 `if (…)` | `:step;`, `if (question ?) then (no) … endif`, `:text; <<#EEEEEE>>` |
 
 ## 글꼴
@@ -172,7 +172,7 @@ JSON 예: `{ "ink": "#00143A", "link": "#1457A8", "accent": "#C2410C", "user_fil
 
 | 설정 | 어디에 |
 |---|---|
-| `--deck in.pptx --place NAME=SLIDE:SLOT --pptx out.pptx` | CLI(`--place` 는 파일마다 한 번) |
+| `--deck in.pptx --place NAME=SLIDE:SLOT --pptx out.pptx` | CLI(`--place` 는 파일마다 한 번, 이름이 같은 파일은 준 차례대로) |
 | `deck: "/abs/in.pptx"`, `diagrams: [{name, puml, slide, slot}]` (또는 `files` + `places: [{name, slide, slot}]`) | MCP `render_diagram`(결과: `pptx`, 기본은 `out_dir` 의 `<deck>-combo.pptx`) |
 
 자리는 그 쪽에서 이 순서로 찾습니다.
@@ -220,7 +220,7 @@ combo-diagram 이 직접 배치하는 그림은 순서 · 유스케이스 · 구
 ### combo-diagram 이 검사하는 것
 
 .puml 과 SVG 입력 모두 같습니다.
-- 슬라이드 면적의 0.55 미만인 채움 · 7pt 미만 글자 · 상자를 넘는 글(글꼴 파일로 잼) · 꼬리표 겹침 · 선 글 겹침 · 상자를 덮는 선 글 · 붙지 않은 선 · 읽지 못한 줄(지원하지 않는 문법) · 글꼴에 없는 글자 · 근사 · 짐작 · 그림(`approximation` · `guessed` · `picture`, SVG 입력).
+- 슬라이드 면적의 0.55 미만인 채움 · 7pt 미만 글자 · 상자를 넘는 글(글꼴 파일로 잼) · 꼬리표 겹침 · 선 글 겹침 · 상자를 덮는 선 글 · 붙지 않은 선 · 읽지 못한 줄(지원하지 않는 문법, 짝이 없는 `end` · `else`) · `end` 가 없는 틀 · 그리지 않은 빈 구역과 화살표 · 글꼴에 없는 글자 · 근사 · 짐작 · 그림(`approximation` · `guessed` · `picture`, SVG 입력).
 - 검사하지 않는 것: 화살표 · 내용이 원본과 맞는지, 낱말로 고른 색이 맞는지 — PNG 를 한 번 보고 원본과 대조합니다.
 
 ### PlantUML 로 먼저 설계 (설정)
@@ -237,7 +237,7 @@ combo-diagram 이 직접 배치하는 그림은 순서 · 유스케이스 · 구
 - 순서 그림은 내장 배치를 씁니다(모양이 같고 글자 간격을 맞춰 둠). 나머지는 모두 PlantUML 로 보내 PlantUML 문법을 다 쓸 수 있습니다(class · 상태 · package · 반복 · 구획 등).
 - PlantUML 을 찾는 순서: `PLANTUML_JAR` → `PLANTUML_HOME/plantuml.jar` → `%LOCALAPPDATA%/Programs/PlantUML/plantuml.jar` → `/usr/share/plantuml/plantuml.jar`, `/usr/share/java/plantuml.jar`(Linux 패키지) → `/opt/homebrew` 또는 `/usr/local` 의 `opt/plantuml/libexec/plantuml.jar`(macOS Homebrew) → PATH 의 `plantuml` 명령(Debian 의 1.2020 처럼 `-version` 이 0 이 아닌 코드로 끝나는 옛 판도 받음).
 - Java 를 찾는 순서: `JAVA` → jar 옆의 `jre/` → `JAVA_HOME` → PATH 의 `java`. Graphviz 는 `GRAPHVIZ_DOT`(Windows 는 기본 설치 경로도 봄).
-- PlantUML 이 없거나 오류를 내면 내장 배치로 그리고 보고에 까닭(PlantUML 오류 줄)을 적습니다. 보고 첫 줄에 판 번호와 어떤 배치를 썼는지 나옵니다(`combo-diagram 0.9.0 · layout: plantuml`).
+- PlantUML 이 없거나 오류를 내면 내장 배치로 그리고 보고에 까닭(PlantUML 오류 줄)을 적습니다. 보고 첫 줄에 판 번호와 어떤 배치를 썼는지 나옵니다(`combo-diagram 0.9.1 · layout: plantuml`).
 - PlantUML SVG 는 결과 옆에 `<이름>.plantuml.svg` 로 남깁니다. `title` 은 그림이 아니라 슬라이드 제목이 됩니다. .puml 에 준 색(`#FBEAE5`, `<<#EEEEEE>>`)은 combo 스타일로 옮깁니다.
 - PC 밖으로 아무것도 보내지 않습니다(PlantUML 은 PC 안에서 실행, 온라인 서버를 쓰지 않음).
 
@@ -347,8 +347,9 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 ## 시험한 것
 
-PR 마다 Linux · Windows 와 Node 20 · 22 에서(`.github/workflows/test.yml`), macOS 와 Node 22 에서(`.github/workflows/macos.yml`) `npm test` 를 돌립니다. GitHub 의 macOS 실행기는 부족할 때가 있어 Release 는 macOS 를 기다리지 않으며, 게시할 때 macOS 를 확인했는지 Release 설명에 적습니다.
+PR 마다 Linux · Windows 와 Node 20 · 22 에서(`.github/workflows/test.yml`) `npm test` 를 돌립니다. macOS 는 v0.9.1 까지 GitHub 실행기에서 통과했고, 그 뒤로는 판마다 시험하지 않습니다(`.github/workflows/macos.yml` 은 손으로만 돌림). macOS 에서 문제가 있으면 이슈로 알려 주세요.
 
+- **v0.9.1** (2026-12-26): 결함 14건을 고쳤습니다. 원본이나 이름이 같은 결과를 덮어쓰지 않고, 구역 안에 구역을 그리고 화살표를 구역에 붙이며, 순서 그림의 틀에 원래 낱말을 쓰고, 잘못된 입력은 멈추거나 OK 라고 하지 않고 알립니다. 결함마다 고치기 전에 실패하는 시험을 넣었습니다. Windows 11 Node 26 과 Linux 컨테이너 Node 20 · 22 에서 내장 배치 · PlantUML 없음 · PlantUML 배치로 `npm test`, 예시 SVG 6개는 v0.9.0 과 바이트까지 같음. PowerPoint 에서 직접 열어 보지는 않았습니다.
 - **v0.9.0** 다른 도구의 SVG (2026-12-25): Windows 11 Node 26 과 Linux 컨테이너 Node 22 에서 `npm test`. Graphviz · Mermaid(10.9 · 11.17 · 13.0) · draw.io · `abc:diagram` SVG 표본 38장을 그리고, PlantUML 그림 25개(내장 배치)는 v0.8.0 과 같고 SVG 입력 16개 중 14개가 같음(다른 2개는 그리는 순서만). PowerPoint 에서 열어 상자를 옮기면 선이 따라오고, 그룹을 한 번 풀어도 유지되고, 더한 연결점에 선을 다시 붙이고, 원 그래프 각도를 바꿀 수 있음을 확인.
 - **v0.9.0** 칸 상자 · 순서 그림 모양 (2026-12-25): SVG · PlantUML 배치 입력에서 내용 줄이 있는 칸 상자(class · ERD · 상태 · 객체)는 제목칸에만 색을 넣고, `abc:diagram` 순서 그림의 생명선에는 아래쪽에도 이름 상자를 그립니다. 시험 입력 59개 중 달라진 것은 이 두 종류의 14개입니다.
 - **v0.8.0** (2026-12-23): pptx 묶음을 「전체 묶음 안에 상자 단위 묶음」으로 바꾸고, ERD 의 관계 수 · 키 표시 · 두 줄 이름을 그립니다. 시험용 ERD 에서 관계 수를 원문과 맞춰 보고, 실제 그림을 v0.7.0 과 견줬습니다. 만든 pptx(ERD 3쪽 · 구성 그림 1쪽)를 PowerPoint 에서 열어 전체 묶음을 풀고 상자를 끌었을 때 딸린 글과 선이 함께 오는 것을 확인했습니다.

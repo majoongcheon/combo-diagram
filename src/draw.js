@@ -22,7 +22,7 @@ export function connPoints(S, E, orient, type, n = 12, adj = 0.5) {
 }
 export class D {
   constructor(w, h, rich) { this.w = w; this.h = h; this.rich = rich; this.ops = []; }
-  zone(x, y, w, h, label, tone) { this.ops.push({ k: "zone", x, y, w, h, label, tone }); }
+  zone(x, y, w, h, label, tone, id = null) { this.ops.push({ k: "zone", x, y, w, h, label, tone, id }); }
   node(id, x, y, w, h, title, sub = "", tag = "", kind = "", size = 15, bold = true) { this.ops.push({ k: "node", id, x, y, w, h, title, sub, tag, kind, size, bold }); }
   diamond(id, cx, cy, w, h, lines, size = 13, bold = true) { this.ops.push({ k: "diamond", id, x: cx - w / 2, y: cy - h / 2, w, h, lines, size, bold }); }
   oval(id, x, y, w, h, lines, size = 13, kind = "", bold = true) { this.ops.push({ k: "oval", id, x, y, w, h, lines, size, kind, bold }); }
@@ -32,7 +32,7 @@ export class D {
   poly(pts, color = C.MUTED) { this.ops.push({ k: "poly", pts, color }); }
   line(pts, color = C.MUTED, o = {}) { this.ops.push({ k: "line", pts, color, dash: !!o.dash, arrow: o.arrow !== false, head: o.head || null, width: o.width || 1.3, conn: o.conn || null }); }
   label(x, y, t, color = C.MUTED, size = 11, anchor = "middle", mask = true, bold = false) { this.ops.push({ k: "label", x, y, t, color, size, anchor, mask, bold }); }
-  frame(x, y, w, h, tab) { this.ops.push({ k: "frame", x, y, w, h, tab }); }
+  frame(x, y, w, h, tab, tabW = 40) { this.ops.push({ k: "frame", x, y, w, h, tab, tabW }); }
   bar(x, y, w, h, t) { this.ops.push({ k: "bar", x, y, w, h, t }); }
   svg(font, tw) {
     const F = esc(font); const o = ['<svg viewBox="0 0 ' + f2(this.w) + " " + f2(this.h) + '" xmlns="http://www.w3.org/2000/svg">',
@@ -88,7 +88,7 @@ export class D {
         o.push('<polygon points="' + op.pts.map(p => p.map(f2).join(",")).join(" ") + '" fill="' + op.color + '"/>');
       } else if (op.k === "frame") {
         o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="4" fill="none" stroke="' + C.INK + '" stroke-opacity="0.45" stroke-width="1"/>');
-        o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="40" height="18" fill="' + C.INK + '" fill-opacity="0.08"/>' + T(x + 20, y + 13, op.tab, C.INK, 11, 'font-weight="700" text-anchor="middle"'));
+        o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(op.tabW) + '" height="18" fill="' + C.INK + '" fill-opacity="0.08"/>' + T(x + op.tabW / 2, y + 13, op.tab, C.INK, 11, 'font-weight="700" text-anchor="middle"'));
       } else if (op.k === "bar") {
         o.push('<rect x="' + f2(x) + '" y="' + f2(y) + '" width="' + f2(w) + '" height="' + f2(h) + '" rx="4" fill="' + C.EXT_T + '" stroke="' + C.SOFT + '" stroke-width="0.8"/>' + T(x + w / 2, y + h / 2 + 4, op.t, C.INK, 12, 'text-anchor="middle"'));
       }

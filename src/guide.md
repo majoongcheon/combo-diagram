@@ -1,14 +1,14 @@
 # combo-diagram guide (PlantUML subset)
 Write diagram content as PlantUML text; layout is automatic. One diagram per item; "title" becomes the slide title.
 
-Sequence (any "participant", or alt/opt):
+Sequence (any "participant", or a frame word such as alt/opt/loop):
   actor "Customer" as C
   participant "Order API\nmain service" as A #FBEAE5     (#red-ish color = accent; "\n" adds a subtitle)
   C -> A : 1. place order        ("1." becomes a circled number)
   A --> C : order id             (-- = reply, dashed)
   A -[#C2410C]> B : key call     (orange accent arrow; #2e5aa8 = blue)
   A -> A : self call
-  alt approved / else rejected / end ; opt ... end
+  alt approved / else rejected / end ; opt ... end ; also loop, par, group, critical, break (the frame shows that word)
   note over A, B : text
 
 Text and color (all built-in diagrams):
@@ -21,7 +21,7 @@ Use case / architecture (no participant, no ":text;" lines):
   usecase "UC1 Search" as U1
   rectangle "Order API" as API #FBEAE5
   database "Orders DB" as DB
-  rectangle "Cloud" { ...nodes... }   (group / zone)
+  rectangle "Cloud" as Z { ...nodes... }   (group / zone, also node / component / database { }; zones can be nested; an empty zone is not drawn; S --> Z ends on the zone border, but not from a box inside Z)
   S --> U1 : label ;  U3 ..> U2 : <<include>>   (.. = dashed)
 
 Decision flow (":text;" or "if (...)"):
@@ -36,6 +36,7 @@ Rules
 - Accent (red/orange) only the one or two key items per diagram.
 - Keep to about 12 boxes per architecture diagram and 7 participants per sequence diagram; split larger ones.
 - Colors are picked from words (person, service, storage, model/AI). If a color is wrong, give the color in the .puml or fix it in PowerPoint.
+- Diagrams with the same name in one call: the later ones are saved as name_2, name_3 (see the report).
 - Read the returned check report. Fix "low fill", "text overflow", "label overlap" by editing the .puml (change direction, shorten text, split) and render again.
 - Unsupported here: packages, "note left of", loops in activity diagrams, swimlanes, class / state / ERD / mindmap. Ignored lines are listed in the report.
 - For those, draw with PlantUML (java -jar plantuml.jar -tsvg -charset UTF-8 a.puml) and pass the SVG: files: ["/abs/a.svg"] or diagrams: [{name, svg}]. The PlantUML layout is kept and redrawn as editable shapes; "approximation" lines in the report are information only. SVG from Graphviz, Mermaid, draw.io (exported with a copy of the diagram) and SVG carrying abc:diagram data is read too. SVG exported by Visual Paradigm Desktop has no relation data: it is only guessed. "guessed:" = unknown tool, read from shapes only: compare the PNG with the original. "picture:" = placed as an image, not editable. "source missing:" = draw.io or abc:diagram-tool SVG without its data: tell the user how to export it again (the line says how). Pie charts (Mermaid, or arc slices) become editable slices.
