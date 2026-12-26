@@ -14,7 +14,7 @@ const inputs = ex.map(f => ({ name: f.replace(/\.puml$/, ""), source: fs.readFil
 
 // 1) 예제 전부 그리기
 const r = await render(inputs, { outDir: out, pptx: path.join(out, "all.pptx"), layout });
-const lines = r.report.split("\n");
+const lines = r.report.split("\n"), r0Report = r.report;
 console.log(lines.slice(0, 2).join("\n"));
 check(lines[0].startsWith("combo-diagram " + VERSION + " · layout: " + layout), "first line has version and layout");
 if (expect === "plantuml") check(/^combo-diagram \S+ · layout: plantuml \(PlantUML: /.test(lines[0]), "PlantUML found");
@@ -311,7 +311,7 @@ check(/palette: cannot read/.test(p.report), "missing palette file reported");
   check(Date.now() - t0 < 20000, "cyclic var() / <use>, bad code points and many declarations finish quickly (" + (Date.now() - t0) + " ms)");
 }
 
-// 3-6) v0.9.0 검토에서 재현한 결함 9건과 더 찾은 5건 (v0.9.1). 기대값은 입력에서 손으로 적었다. 결함 하나가 예외로 멈춰도 나머지를 본다
+// 3-6) v0.9.0 검토에서 재현한 결함 9건과 더 찾은 5건 (v0.9.1), PR #19 에 남긴 4건(15~18). 기대값은 입력에서 손으로 적었다. 결함 하나가 예외로 멈춰도 나머지를 본다
 { const { unzipSync, strFromU8 } = await import("fflate"), { spawnSync } = await import("child_process"), { makeTestDeck } = await import("./deck.mjs"), { toPlantuml, findPlantuml, runPlantuml } = await import("../src/plantuml-run.js");
   const base = path.join(out, "v091"), dirOf = n => { const d = path.join(base, n); fs.mkdirSync(d, { recursive: true }); return d; }, L = (...a) => a.join("\n"), read = f => fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
   const part = async (n, fn) => { try { await fn(dirOf(n)); } catch (e) { check(false, n + " stopped: " + e.message.trim()); } };
@@ -427,7 +427,59 @@ check(/palette: cannot read/.test(p.report), "missing palette file reported");
 
   await part("14 empty zone", async d => {
     const r = await many({ one: L('rectangle "Empty" as e {', "}", 'rectangle "x" as x'), two: L('rectangle "Outside" as o {', 'node "Within" as i {', "}", "}", 'rectangle "x" as x'), full: L('rectangle "Outside" as o {', 'rectangle "Within" as i {', 'rectangle "x" as x', "}", "}") }, d);
-    check(/not drawn: .*"Empty"/.test(sec(r, "one")) && /not drawn: .*"Outside", "Within"/.test(sec(r, "two")) && !/ - OK/.test(sec(r, "one") + sec(r, "two")) && !/not drawn/.test(sec(r, "full")) && !r.ok, "an empty zone is reported by name, also one that holds only empty zones"); }); }
+    check(/not drawn: .*"Empty"/.test(sec(r, "one")) && /not drawn: .*"Outside", "Within"/.test(sec(r, "two")) && !/ - OK/.test(sec(r, "one") + sec(r, "two")) && !/not drawn/.test(sec(r, "full")) && !r.ok, "an empty zone is reported by name, also one that holds only empty zones"); });
+
+  // PR #19 「고치지 않은 결함」 4건. 기대값은 PlantUML 1.2026.10 이 같은 글을 그리는 모습에 맞춰 실행 전에 적었다
+  const inZone = (z, p) => !!z && !!p && p.x > z.x && p.x < z.x + z.w && p.y > z.y && p.y < z.y + z.h, find = (s, t) => texts(s).find(q => q.t === t), noNaN = s => !!s && !/NaN|undefined|Infinity/.test(s);
+  await part("15 package braces", async d => {
+    // 기대: 구역 2개, 상자 3개. x 는 안쪽 구역, y 는 바깥 구역(안쪽 밖), w 는 모든 구역 밖
+    const src = head => L('rectangle "Outer" as o {', head, 'rectangle "x" as x', "}", 'rectangle "y" as y', "}", 'rectangle "w" as w'), two = (s, name) => { const z = zones(s), [x, y, w] = ["x", "y", "w"].map(t => find(s, t)); return z.length === 2 && inZone(z[1], x) && !inZone(z[1], y) && inZone(z[0], x) && inZone(z[0], y) && !inZone(z[0], w) && inZone(z[1], find(s, name)); };
+    const kinds = ["package", "folder", "frame", "cloud", "storage", "card", "artifact", "file", "stack", "hexagon", "process", "action"], drawn = Object.fromEntries(kinds.map(k => [k, L(src(k + ' "Group" as n {'), "w --> n")]));
+    Object.assign(drawn, { bare: L(src("package Group {"), "w --> Group"), tight: L(src("rectangle Group{"), "w --> Group"), color: src('package "Group" #DDDDDD {') });
+    const r = await many(drawn, d, { pptx: path.join(d, "p.pptx") }), svg = n => read(path.join(d, n + ".svg")), bad = Object.keys(drawn).filter(n => !(two(svg(n), "Group") && (svg(n).match(/rx="6"/g) || []).length === 3 && !/ignored|not drawn|without/.test(sec(r, n))));
+    check(!bad.length, "package, folder, cloud ... { } inside a zone is a zone of its own, the outer zone goes on " + bad);
+    const x1 = strFromU8(unzipSync(fs.readFileSync(path.join(d, "p.pptx")))["ppt/slides/slide1.xml"]); check(/<a:stCxn [^>]*\/><a:endCxn /.test(x1) && x1.includes("<a:t>Group</a:t>"), "pptx: the package is there and the arrow is glued to it");
+    // 그리지 않는 묶음. 기대: 구역 1개(Outer), x · y 는 그 안, w 는 밖, 묶음의 첫 줄이 보고에 나오고 } 는 나오지 않는다
+    const heads = { together: "together {", noname: "rectangle {", tagged: 'package "Tagged" <<AWS>> {', ns: "namespace ns {" }, r2 = await many(Object.fromEntries(Object.entries(heads).map(([n, h]) => [n, src(h)])), d);
+    const one = s => { const z = zones(s), [x, y, w] = ["x", "y", "w"].map(t => find(s, t)); return z.length === 1 && inZone(z[0], x) && inZone(z[0], y) && !inZone(z[0], w) && (s.match(/rx="6"/g) || []).length === 3; };
+    const b2 = Object.entries(heads).filter(([n, h]) => !(one(svg(n)) && /not drawn: group/.test(sec(r2, n)) && sec(r2, n).includes(JSON.stringify(h)) && !/"}"/.test(sec(r2, n)))).map(([n]) => n); check(!b2.length, "a group that is not drawn is reported by name and does not close the outer zone " + b2);
+    // skinparam 묶음의 } 도 바깥 구역을 닫지 않는다. 묶음 이름은 무시한 줄이 많아도 보고에 남는다
+    const r3 = await many({ skin: L('rectangle "Outer" as o {', "skinparam rectangle {", "BackgroundColor red", "}", 'rectangle "x" as x', 'rectangle "y" as y', "}", 'rectangle "w" as w'), lots: L(...[1, 2, 3, 4, 5, 6].map(i => "junk line " + i), src("together {")) }, d);
+    check(one(svg("skin")) && !/without|"}"/.test(sec(r3, "skin")) && /not drawn: group "together \{"/.test(sec(r3, "lots")), "skinparam { } in a zone does not close it, a group name is not cut from a long report");
+    if (expect === "plantuml") { const ks = kinds.slice(0, 4), r4 = await many(Object.fromEntries(ks.map(k => ["pu_" + k, drawn[k]])), d, { layout: "plantuml" }), marked = ks.every(k => /plantuml-svg DESCRIPTION/.test(sec(r4, "pu_" + k)));
+      // 옛 판(Debian 의 1.2020)의 SVG 에는 구역 표시가 없어 rectangle 구역도 상자로 읽힌다(전부터 그럼) → 표시가 있을 때만 구역 모양을 본다
+      const b4 = ks.filter(k => !(/plantuml-svg/.test(sec(r4, "pu_" + k)) && (!marked || two(svg("pu_" + k), "Group")) && !/not drawn|without/.test(sec(r4, "pu_" + k)))); check(!b4.length, "PlantUML layout: " + (marked ? "the same zones " : "drawn, zones not compared (old PlantUML without marks) ") + b4); } });
+
+  await part("16 note over", async d => {
+    // 기대: PlantUML 처럼 처음 나온 차례로 참여자가 된다(선언한 참여자 뒤). 이름은 위 · 아래 두 번씩
+    const A = L("participant A", "participant B"), want = { one: ["A", "B", "Q"], pair: ["A", "B", "Q"], both: ["A", "B", "Q", "R"], mixed: ["A", "B", "Z", "Q", "Y"], framed: ["A", "B", "Q"], later: ["A", "B", "Q"], known: ["A", "B"], only: ["Q"] };
+    const src = { one: L(A, "A -> B : m", "note over Q : memo"), pair: L(A, "A -> B : m", "note over A, Q : memo"), both: L(A, "A -> B : m", "note over Q, R : memo"), mixed: L(A, "A -> Z : m", "note over Q : memo", "B -> Y : k"), framed: L(A, "alt c", "A -> B : m", "note over Q : memo", "end"), later: L(A, "note over Q : memo", "A -> Q : m"), known: L(A, "A -> B : m", "note over A, B : memo"), only: L("opt c", "note over Q : memo", "end") };
+    const r = await many(src, d, { pptx: path.join(d, "n.pptx") }), svg = n => read(path.join(d, n + ".svg")), names = ["A", "B", "Q", "R", "Z", "Y"];
+    const bad = Object.keys(want).filter(n => { const t = texts(svg(n)).filter(q => names.includes(q.t)), top = Math.min(...t.map(q => q.y)), row = t.filter(q => q.y === top).sort((a, b) => a.x - b.x).map(q => q.t); return !(noNaN(svg(n)) && row.join() === want[n].join() && t.length === 2 * row.length && has(svg(n), "memo")); });
+    check(!bad.length, "note over a participant that was not declared draws it, no NaN in SVG " + bad);
+    const xml = Object.entries(unzipSync(fs.readFileSync(path.join(d, "n.pptx")))).filter(([k]) => /slides\/slide\d+\.xml$/.test(k)).map(([, v]) => strFromU8(v)); check(xml.length === 8 && xml.every(noNaN) && !/ignored|not drawn/.test(r.report), "note over an undeclared participant: no NaN in pptx, nothing reported as lost");
+    const s = svg("pair"), mid = (find(s, "A").x + find(s, "Q").x) / 2; check(Math.abs(find(s, "memo").x - mid) < 1, "note over A, Q is centered between A and Q"); });
+
+  await part("17 zone in a sequence", async d => {
+    // 기대: 구역 이름 둘 다 보고. 참여자 · 메시지는 구역 줄이 없는 글과 똑같이 그린다
+    const body = (a, b, c) => L("participant A", ...a, "participant B", "A -> B : m", ...b, "participant C", ...c, "B -> C : n"), r = await many({ z: body(['rectangle "Zone S" as s {'], ['node "Inner S" {'], ["}", "}"]), plain: body([], [], []) }, d), svg = n => read(path.join(d, n + ".svg"));
+    check(/not drawn: zone "Zone S", "Inner S"/.test(sec(r, "z")) && !/ - OK/.test(sec(r, "z")) && !/not drawn/.test(sec(r, "plain")) && / - OK|low fill/.test(sec(r, "plain")), "a zone in a sequence diagram is reported by name");
+    check(!!svg("z") && svg("z") === svg("plain"), "participants and messages in it are drawn as before"); });
+
+  await part("18 zone without }", async d => {
+    // 기대: 안 닫힌 구역의 이름을 바깥부터. 안쪽 } 하나만 빠지면 남은 } 가 안쪽을 닫으므로 바깥 이름이 나온다
+    const O = 'rectangle "Outer" as o {', I = 'package "Inner" as i {', x = 'rectangle "x" as x', y = 'rectangle "y" as y', src = { one: L(O, x, y), both: L(O, x, I, y), inner: L(O, I, x, "}", y), seq: L("participant A", O, "participant B", "A -> B : m"), tag: L('package "Tag" <<AWS>> {', x), ent: L(O, 'entity "Ent" as e {', "# id") };
+    const want = { one: '"Outer"', both: '"Outer", "Inner"', inner: '"Outer"', seq: '"Outer"', tag: '"package \\"Tag\\" <<AWS>> {"', ent: '"Outer", "Ent"' }, said = (r, n) => (/without "}": (.*?)\. /.exec(sec(r, n)) || [])[1], svg = n => read(path.join(d, n + ".svg"));
+    const r = await many(src, d), bad = Object.keys(want).filter(n => said(r, n) !== want[n]).map(n => n + " " + said(r, n)); check(!bad.length && !r.ok, "a zone without } is reported by name " + bad);
+    check(zones(svg("both")).length === 2 && inZone(zones(svg("both"))[1], find(svg("both"), "y")), "zones without } are still drawn");
+    // 정상 입력에는 나오지 않는다: 여러 줄 메모 · 주석 · skinparam · entity 안의 중괄호
+    const fine = { nest: L(O, I, x, "}", y, "}"), memo: L(O, x, "note right of x", '"a": {', '"b": 1', "},", "}", "end note", "}", y), remark: L("/' old", 'rectangle "Old" {', "'/", O, x, "}", y), skin: L("skinparam rectangle {", "BackgroundColor red", "}", O, x, "}"), ent: L(O, 'entity "Ent" as e {', "# id", "}", "}"), seq: L("participant A", "participant B", "A -> B : {", "note over A : {"),
+      noend: L('rectangle "n" as note', "note --> x", "note right of x", O, x, "}", y), named: L('rectangle "l" as legend', "legend --> x", O, x, "}", y) };
+    const f = await many(fine, d), odd = Object.keys(fine).filter(n => !sec(f, n) || /without "}"/.test(sec(f, n))); check(!odd.length && !/without "}"/.test(r0Report), "no such line for zones that are closed, nor for the examples " + odd);
+    const kept = ["memo", "remark", "noend", "named"].filter(n => !(inZone(zones(svg(n)).at(-1), find(svg(n), "x")) && zones(svg(n)).length === 1)); check(!kept.length, "braces in notes and comments, or a note without end note, do not change the zones " + kept);
+    if (expect === "plantuml") {
+      const p = await many({ pone: src.one, pboth: src.both, pnest: fine.nest, pcls: L("package P {", "class A {", "+run() : void", "}", "note right of A", '"k": {', "},", "end note", "}", "class B", "A --> B") }, d, { layout: "plantuml" });
+      check(said(p, "pone") === '"Outer"' && said(p, "pboth") === '"Outer", "Inner"' && (sec(p, "pboth").match(/without "}"/g) || []).length === 1 && !/without "}"/.test(sec(p, "pnest") + sec(p, "pcls")), "PlantUML layout: a zone without } is reported too, closed ones are not"); } }); }
 
 // 4) 한글 글꼴: EXPECT_HANGUL_FONT=1 이면 한글 그림에 글자 빠짐이 없어야 한다(한글 글꼴이 설치된 환경)
 if (process.env.EXPECT_HANGUL_FONT === "1") check(!/glyphs missing/.test(r.report), "Hangul font chosen: " + lines[1]);
