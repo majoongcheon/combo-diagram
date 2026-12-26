@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // MCP server (stdio, JSON-RPC 2.0, one message per line). Tools: render_diagram, diagram_guide.
 import fs from "fs"; import path from "path"; import readline from "readline";
-import { render } from "../src/index.js";
+import { render, nameInputs, minPtOf } from "../src/index.js";
 const VERSION = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url))).version;
 const GUIDE = fs.readFileSync(new URL("../src/guide.md", import.meta.url), "utf8");
 const TOOLS = [
@@ -31,13 +31,22 @@ const text = (t, isError) => ({ content: [{ type: "text", text: t }], ...(isErro
 async function call(name, a = {}) {
   if (name === "diagram_guide") return text(GUIDE);
   if (name !== "render_diagram") throw Object.assign(new Error("unknown tool " + name), { code: -32602 });
-  const inputs = (a.diagrams || []).map(d => ({ name: String(d.name).replace(/[\\/:*?"<>|]/g, "_"), source: d.puml ?? d.svg ?? "", svg: d.puml == null && d.svg != null, slide: d.slide, slot: d.slot }));
-  for (const f of a.files || []) { const name = path.basename(f).replace(/\.[^.]+$/, ""), pl = (a.places || []).find(p => p.name === name) || {}; inputs.push({ name, source: fs.readFileSync(f, "utf8"), path: f, svg: /\.svg$/i.test(f), slide: pl.slide, slot: pl.slot }); }
+  const minPt = a.min_pt == null ? 1.0 : minPtOf(a.min_pt, "min_pt"), places = [...(a.places || [])];
+  let inputs = (a.diagrams || []).map(d => ({ name: String(d.name).replace(/[\\/:*?"<>|]/g, "_"), source: d.puml ?? d.svg ?? "", svg: d.puml == null && d.svg != null, slide: d.slide, slot: d.slot }));
+  for (const f of a.files || []) { const name = path.basename(f).replace(/\.[^.]+$/, ""), at = places.findIndex(p => p.name === name), pl = at < 0 ? {} : places.splice(at, 1)[0]; inputs.push({ name, source: fs.readFileSync(f, "utf8"), path: f, svg: /\.svg$/i.test(f), slide: pl.slide, slot: pl.slot }); }
   if (!inputs.length) return text("Give diagrams or files.", true);
   if (!a.out_dir) return text("out_dir is required.", true);
   const pptx = a.pptx === "" ? null : a.deck && !a.pptx ? null : path.resolve(a.out_dir, a.pptx || "diagrams.pptx");
-  for (const i of inputs) { fs.mkdirSync(a.out_dir, { recursive: true }); if (!i.svg) fs.writeFileSync(path.join(a.out_dir, i.name + ".puml"), i.source); else if (!i.path) fs.writeFileSync(path.join(a.out_dir, i.name + ".plantuml.svg"), i.source); }
-  const r = await render(inputs, { outDir: a.out_dir, pptx, header: a.header, size: a.size || "fit", minPt: a.min_pt || 1.0, font: a.font, fontFile: a.font_file, color: a.color || "rich", splines: a.splines || "auto", fold: a.fold, layout: a.layout, palette: a.palette, deck: a.deck });
+  fs.mkdirSync(a.out_dir, { recursive: true }); inputs = nameInputs(inputs, a.out_dir); const notes = [];
+  for (const i of inputs) {
+    const to = path.join(a.out_dir, i.name + (i.svg ? ".plantuml.svg" : ".puml"));
+    if (!i.path) fs.writeFileSync(to, i.source);   // 글로 준 것은 고쳐 다시 그리는 흐름이라 덮어쓴다
+    else if (!i.svg) {   // 파일로 준 것은 사본만 남긴다: out_dir 에 있던 다른 내용의 파일은 덮어쓰지 않는다(v0.9.1)
+      const raw = fs.readFileSync(i.path);
+      if (!fs.existsSync(to)) fs.writeFileSync(to, raw); else if (!raw.equals(fs.readFileSync(to))) notes.push("[" + i.name + "] " + to + " has other content and was not overwritten; the diagram is drawn from " + i.path);
+    }
+  }
+  const r = await render(inputs, { outDir: a.out_dir, pptx, header: a.header, size: a.size || "fit", minPt, notes, font: a.font, fontFile: a.font_file, color: a.color || "rich", splines: a.splines || "auto", fold: a.fold, layout: a.layout, palette: a.palette, deck: a.deck });
   return text(r.report);
 }
 const rl = readline.createInterface({ input: process.stdin });
@@ -50,7 +59,7 @@ rl.on("line", async line => {
     let result;
     if (method === "initialize") result = { protocolVersion: params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "combo-diagram", version: VERSION }, instructions: "Draw diagrams for slides: write PlantUML text, call render_diagram, read its check report, fix the .puml and call again until the report is clean. diagram_guide has the syntax." };
     else if (method === "tools/list") result = { tools: TOOLS };
-    else if (method === "tools/call") { try { result = await call(params.name, params.arguments); } catch (e) { if (e.code) throw e; result = text("Error: " + e.message, true); } }
+    else if (method === "tools/call") { try { result = await call(params.name, params.arguments); } catch (e) { if (typeof e.code === "number") throw e;  /* 파일 오류의 code 는 글자("ENOENT")라 도구 결과로 알린다 */ result = text("Error: " + e.message, true); } }
     else if (method === "ping") result = {};
     else return send({ jsonrpc: "2.0", id, error: { code: -32601, message: "method not found: " + method } });
     send({ jsonrpc: "2.0", id, result });

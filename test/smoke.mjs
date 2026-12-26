@@ -311,6 +311,124 @@ check(/palette: cannot read/.test(p.report), "missing palette file reported");
   check(Date.now() - t0 < 20000, "cyclic var() / <use>, bad code points and many declarations finish quickly (" + (Date.now() - t0) + " ms)");
 }
 
+// 3-6) v0.9.0 검토에서 재현한 결함 9건과 더 찾은 5건 (v0.9.1). 기대값은 입력에서 손으로 적었다. 결함 하나가 예외로 멈춰도 나머지를 본다
+{ const { unzipSync, strFromU8 } = await import("fflate"), { spawnSync } = await import("child_process"), { makeTestDeck } = await import("./deck.mjs"), { toPlantuml, findPlantuml, runPlantuml } = await import("../src/plantuml-run.js");
+  const base = path.join(out, "v091"), dirOf = n => { const d = path.join(base, n); fs.mkdirSync(d, { recursive: true }); return d; }, L = (...a) => a.join("\n"), read = f => fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
+  const part = async (n, fn) => { try { await fn(dirOf(n)); } catch (e) { check(false, n + " stopped: " + e.message.trim()); } };
+  const go = (list, dir, o = {}) => render(list, { outDir: dir, png: false, layout: "builtin", ...o }), noCase = process.platform === "win32" || process.platform === "darwin";
+  const texts = s => [...s.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)</g)].map(m => ({ x: +m[1], y: +m[2], t: m[3] })), has = (s, t) => texts(s).some(q => q.t === t);
+  const zones = s => [...s.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="8"/g)].map(m => { const [x, y, w, h] = m.slice(1).map(Number); return { x, y, w, h }; });
+  const mcpCall = (args, name = "render_diagram") => JSON.parse(spawnSync(process.execPath, [path.join(root, "bin", "mcp.js")], { input: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) + "\n", encoding: "utf8" }).stdout.trim() || "{}");
+  const box = t => 'rectangle "' + t + '" as a', G = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200"><rect x="10" y="10" width="80" height="40" fill="#fff" stroke="#000"/><text x="20" y="35">A</text><rect x="180" y="10" width="80" height="40" fill="#fff" stroke="#000"/><text x="190" y="35">B</text><path d="M90 30 L180 30" stroke="#000" fill="none"/></svg>';
+
+  await part("1 original SVG", async d => {
+    const f = path.join(d, "Pic.SVG"); fs.writeFileSync(f, G); await go([{ name: "Pic", source: G, path: f }], d);
+    check(read(f) === G && fs.readdirSync(d).includes(noCase ? "Pic_combo.svg" : "Pic.svg"), "Pic.SVG in the output folder is kept, the result is another file (" + fs.readdirSync(d) + ")");
+    const g = path.join(d, "low.svg"); fs.writeFileSync(g, G);
+    if (noCase) { await go([{ name: "low", source: G, path: g }], path.join(path.dirname(d), path.basename(d).toUpperCase())); check(read(g) === G && fs.existsSync(path.join(d, "low_combo.svg")), "an original in a folder written in other letter case is kept"); }
+    // 다른 입력의 결과 이름이 원본과 같을 때: 결과 fig.svg · fig_combo.svg 가 모두 원본이다
+    for (const n of ["fig.svg", "fig_combo.svg"]) fs.writeFileSync(path.join(d, n), G);
+    await go([{ name: "fig", source: box("puml") }, ...["fig", "fig_combo"].map(n => ({ name: n, source: G, path: path.join(d, n + ".svg") }))], d);
+    check(["fig.svg", "fig_combo.svg"].every(n => read(path.join(d, n)) === G), "no result is written over any input SVG"); });
+
+  await part("2 files copy", async d => {
+    const src = path.join(d, "src"), to = path.join(d, "to"); for (const p of [src, to]) fs.mkdirSync(p);
+    fs.writeFileSync(path.join(src, "x.puml"), box("new")); fs.writeFileSync(path.join(to, "x.puml"), "other original"); fs.writeFileSync(path.join(src, "y.puml"), box("y"));
+    const r = mcpCall({ files: ["x", "y"].map(n => path.join(src, n + ".puml")), out_dir: to, pptx: "", layout: "builtin" }).result.content[0].text;
+    check(read(path.join(to, "x.puml")) === "other original" && /x\.puml.*not overwritten/.test(r) && !/y\.puml.*not overwritten/.test(r) && read(path.join(to, "y.puml")) === box("y") && has(read(path.join(to, "x.svg")), "new"), "MCP files: another x.puml in out_dir is kept and reported");
+    mcpCall({ diagrams: [{ name: "x", puml: box("again") }], out_dir: to, pptx: "", layout: "builtin" }); check(read(path.join(to, "x.puml")) === box("again"), "MCP diagrams: the .puml is still replaced on a redraw"); });
+
+  await part("3 same name", async d => {
+    const same = [["same", "one"], ["Same", "two"], ["same", "three"]], r = await go(same.map(([name, t]) => ({ name, source: box(t) })), d, { png: true });
+    check(["same", "Same_2", "same_3"].every((n, i) => has(read(path.join(d, n + ".svg")), same[i][1]) && fs.existsSync(path.join(d, n + ".png"))) && /Same_2/.test(r.report.split("\n").find(l => /same name/.test(l)) || ""), "same names (letter case too): _2, _3 and a line in the report");
+    const m = mcpCall({ diagrams: [{ name: "m", puml: box("one") }, { name: "m", puml: box("two") }], out_dir: path.join(d, "m"), pptx: "", layout: "builtin" }).result.content[0].text;
+    check(read(path.join(d, "m", "m.puml")) === box("one") && read(path.join(d, "m", "m_2.puml")) === box("two") && /m_2/.test(m), "MCP: the .puml files get the same names");
+    const dk = path.join(d, "deck.pptx"), dko = path.join(d, "o.pptx"), slide = n => strFromU8(unzipSync(fs.readFileSync(dko))["ppt/slides/slide" + n + ".xml"]); fs.writeFileSync(dk, makeTestDeck("Arial"));
+    const r2 = await go([{ name: "s", source: box("one"), slide: 1, slot: "diagram" }, { name: "s", source: box("two"), slide: 2, slot: "flow" }], d, { deck: dk, pptx: dko });
+    check(/deck: 2 of 2/.test(r2.report) && slide(1).includes(">one<") && slide(2).includes(">two<"), "deck: two diagrams of one name go to their own slots");
+    for (const n of ["a", "b"]) { fs.mkdirSync(path.join(d, n)); fs.writeFileSync(path.join(d, n, "f.puml"), box("from " + n)); }
+    const files = ["a", "b"].map(n => path.join(d, n, "f.puml")), ok2 = () => slide(1).includes(">from a<") && slide(2).includes(">from b<");
+    fs.rmSync(dko); mcpCall({ files, places: [{ name: "f", slide: 1, slot: "diagram" }, { name: "f", slide: 2, slot: "flow" }], out_dir: path.join(d, "p"), deck: dk, pptx: dko, layout: "builtin" }); check(ok2(), "MCP places: the second f goes to the second place");
+    fs.rmSync(dko); spawnSync(process.execPath, [path.join(root, "bin", "cli.js"), ...files, "--out", path.join(d, "c"), "--no-png", "--layout", "builtin", "--deck", dk, "--pptx", dko, "--place", "f=1:diagram", "--place", "f=2:flow"]); check(ok2(), "CLI --place: the second f goes to the second place"); });
+
+  await part("4 nested zones", async d => {
+    const src = { nest: L('rectangle "Outer" as o {', 'rectangle "Inner" as i {', 'rectangle "x" as x', "}", 'rectangle "y" as y', "}", 'rectangle "w" as w', "x --> y", "y --> w"),
+      edge: L('rectangle "w" as w', 'rectangle "Outer" as o {', 'rectangle "Inner" as i {', 'rectangle "x" as x', "}", 'rectangle "y" as y', "}", 'rectangle "v" as v', "w --> o : into", "o --> v : out", "y --> i"),
+      self: L('rectangle "Zone" as z {', 'rectangle "x" as x', "}", 'rectangle "y" as y', "x --> z : own", "x --> y") };
+    src.lr = "left to right direction\n" + src.edge;
+    src.long = L("left to right direction", 'rectangle "Outer" as o {', 'rectangle "Inner" as i {', 'rectangle "first" as s1', "}", 'rectangle "second" as s2', "}", ...[...Array(9)].map((_, k) => 'rectangle "step number ' + (k + 3) + '" as s' + (k + 3)), ...[...Array(10)].map((_, k) => "s" + (k + 1) + " --> s" + (k + 2)));
+    const pp = path.join(d, "n.pptx"), r = await go(Object.entries(src).map(([name, source]) => ({ name, source })), d, { pptx: pp }), svg = n => read(path.join(d, n + ".svg")), sec = n => r.report.split("\n[" + n + "] ")[1].split("\n[")[0];
+    const at = (n, t) => texts(svg(n)).find(q => q.t === t), inZ = (z, p) => p.x > z.x && p.x < z.x + z.w && p.y > z.y && p.y < z.y + z.h, inR = (o, i) => i.x > o.x && i.y > o.y && i.x + i.w < o.x + o.w && i.y + i.h < o.y + o.h;
+    for (const n of ["nest", "edge", "lr"]) { const z = zones(svg(n)); check(z.length === 2 && inR(z[0], z[1]) && inZ(z[1], at(n, "x")) && !inZ(z[1], at(n, "y")) && inZ(z[0], at(n, "y")) && !inZ(z[0], at(n, "w")), n + ": the inner zone is drawn inside the outer one, each box in its own zone"); }
+    const boxes = n => (svg(n).match(/rx="6"/g) || []).length; check(boxes("edge") === 4 && boxes("lr") === 4 && boxes("self") === 2, "an arrow to a zone makes no new box (" + ["edge", "lr", "self"].map(boxes) + ", want 4,4,2)");
+    // 구역으로 가는 선의 끝은 구역 테두리에 닿고, 구역 이름에 가리지 않는다
+    const near = (z, [x, y]) => x >= z.x - 2 && x <= z.x + z.w + 2 && y >= z.y - 2 && y <= z.y + z.h + 2 && Math.min(Math.abs(x - z.x), Math.abs(x - z.x - z.w), Math.abs(y - z.y), Math.abs(y - z.y - z.h)) <= 2;
+    for (const n of ["edge", "lr"]) { const z = zones(svg(n)), P = [...svg(n).matchAll(/<path d="M ([^"]+)" fill="none"/g)].map(m => m[1].split(" L ").map(q => q.split(",").map(Number))), hid = (q, zz, t) => Math.abs(q[1] - zz.y) < 8 && Math.abs(q[0] - zz.x - zz.w / 2) < t.length * 3;
+      check(P.length === 3 && near(z[0], P[0].at(-1)) && near(z[0], P[1][0]) && near(z[1], P[2].at(-1)) && !hid(P[0].at(-1), z[0], "Outer") && !hid(P[2].at(-1), z[1], "Inner"), n + ": lines to and from a zone end on its border, clear of its name"); }
+    check(!/not drawn/.test(sec("edge")) && /not drawn.*x --> z/.test(sec("self")) && !/ - OK/.test(sec("self").split("\n")[0]) && !r.ok, "a line between a zone and a box inside it is reported as not drawn");
+    check(!/folded/.test(sec("long")) && zones(svg("long")).length === 2, "a flow with nested zones is not folded");
+    const x2 = strFromU8(unzipSync(fs.readFileSync(pp))["ppt/slides/slide2.xml"]), zid = [...x2.matchAll(/<p:cNvPr id="(\d+)" name="Zone"/g)].map(m => m[1]), ref = [...x2.matchAll(/<a:(?:stCxn|endCxn) id="(\d+)"/g)].map(m => m[1]);
+    check(zid.length === 2 && zid.every(i => ref.includes(i)), "pptx: lines are glued to the zones"); });
+
+  await part("5 frame words", async d => {
+    const words = ["alt", "opt", "loop", "par", "group", "critical", "break"], src = L('participant "A" as A', 'participant "B" as B', ...words.flatMap(w => [w + " about " + w, "A -> B : m", "end"]), "par", "A -> B : x", "else", "B -> A : y", "else last", "A -> B : z", "end");
+    await go([{ name: "f", source: src }], d, { pptx: path.join(d, "f.pptx") }); const s = read(path.join(d, "f.svg")), x = strFromU8(unzipSync(fs.readFileSync(path.join(d, "f.pptx")))["ppt/slides/slide1.xml"]);
+    const tabs = [...s.matchAll(/width="([\d.]+)" height="18"[^>]*\/><text [^>]*>([^<]*)</g)].map(m => [m[2], +m[1]]);
+    check(tabs.map(t => t[0]).join() === [...words, "par"].join() && words.every(w => has(s, "[about " + w + "]") && x.includes("<a:t>" + w + "</a:t>")), "frames keep their own word: " + tabs.map(t => t[0]));
+    check(tabs.find(t => t[0] === "alt")[1] === 40 && tabs.find(t => t[0] === "critical")[1] > 45, "a long word gets a wider tab");
+    check(!s.includes(">[]<") && !x.includes(">[]<") && !has(s, "[par]") && has(s, "[last]"), "no brackets when there is no text");
+    const only = await go([{ name: "o", source: L("loop 3 times", "A -> B : m", "end") }], d); check(/\[o\] sequence/.test(only.report), "loop alone still makes a sequence diagram"); });
+
+  await part("6 deck SVG", async d => {
+    const f = path.join(d, "fig.svg"), dk = path.join(d, "deck.pptx"); fs.writeFileSync(f, G); fs.writeFileSync(dk, makeTestDeck("Arial"));
+    const r = await go([{ name: "fig", source: G, path: f, slide: 2, slot: "flow" }], d, { deck: dk, pptx: path.join(d, "o.pptx") }); check(/deck: 1 of 1/.test(r.report) && read(f) === G, "deck: an SVG from the output folder is placed"); });
+
+  await part("7 min pt", async d => {
+    const f = path.join(d, "a.puml"), o = path.join(d, "o"); fs.writeFileSync(f, L(box("a"), 'rectangle "b" as b', "a --> b"));
+    const cli = v => spawnSync(process.execPath, [path.join(root, "bin", "cli.js"), f, "--out", o, "--no-png", "--layout", "builtin", "--size", "grow", "--pptx", path.join(o, "a.pptx"), "--min-pt", ...v], { encoding: "utf8" });
+    const bad = [["abc"], ["0"], ["-1"], [""], ["Infinity"], []].filter(v => { const r = cli(v); return !(r.status === 2 && r.stderr.trim().split("\n").length === 1 && /min-pt/.test(r.stderr) && !fs.existsSync(o)); }); check(!bad.length, "CLI --min-pt: a wrong value stops with exit 2 and one line, no file " + JSON.stringify(bad));
+    const good = cli(["2"]); check(good.status === 0 && fs.existsSync(path.join(o, "a.pptx")), "CLI --min-pt 2 works");
+    const mo = path.join(d, "m"), mb = ["abc", 0, -1].filter(v => { const r = mcpCall({ files: [f], out_dir: mo, size: "grow", min_pt: v }).result; return !(r?.isError && /min_pt/.test(r.content[0].text) && !fs.existsSync(mo)); }); check(!mb.length, "MCP min_pt: a wrong value is an error, no file " + JSON.stringify(mb)); });
+
+  await part("8 MCP errors", async d => {
+    const r = mcpCall({ files: [path.join(d, "none.puml")], out_dir: path.join(d, "o") }); check(!r.error && r.result?.isError === true && /none\.puml/.test(r.result.content[0].text), "MCP: a missing file is a tool result with isError");
+    check(mcpCall({}, "nope").error?.code === -32602, "MCP: an unknown tool name is still -32602"); });
+
+  await part("9 title line", async () => {
+    for (const nl of ["\n", "\r\n"]) { const src = ["@startuml", "", "", "  title T", "", "class A", "class B", "@enduml"].join(nl), t = toPlantuml(src, "Arial"), ls = t.s.split(/\r?\n/); check(ls.indexOf("class A") + 1 - t.off === 6 && !/title/.test(t.s), "title is blanked and line numbers stay (" + JSON.stringify(nl) + ", line " + (ls.indexOf("class A") + 1 - t.off) + ")"); }
+    if (expect === "plantuml") { const t = toPlantuml(L("@startuml", "", "", "title T", "class A", "class B", "A -->> -- B", "@enduml"), "Arial"), e = runPlantuml(findPlantuml(), t.s, t.off); // 옛 판(Debian 의 1.2020)은 「Error line N」 을 쓰지 않아 보고에 줄 번호가 없다 → 번호가 있을 때만 견준다
+      check(/line 7 of the \.puml/.test(e.error || "") || (/Syntax Error/.test(e.error || "") && !/at line \d/.test(e.error)), "PlantUML reports the line of the .puml, if it gives one: " + e.error); } });
+
+  // 9건을 고치며 더 찾은 5건 (v0.9.1)
+  const sec = (r, n) => (r.report.split("\n[" + n + "] ")[1] || "").split("\n[")[0], many = (o, d, x) => go(Object.entries(o).map(([name, source]) => ({ name, source })), d, x);
+  await part("10 braces", async d => {
+    const kinds = ["node", "component", "database"], src = Object.fromEntries(kinds.map(k => [k, L('rectangle "Outer" as o {', k + ' "Group" as n {', 'rectangle "x" as x', "}", 'rectangle "y" as y', "}", 'rectangle "w" as w', "w --> n")]));
+    src.entity = L('rectangle "Outer" as o {', 'entity "Ent" as e {', "# id", 'rectangle "field" as f', "deep {", "a --> b", "}", "}", 'rectangle "y" as y', "}", 'rectangle "w" as w', "e --> w");
+    const r = await many(src, d), svg = n => read(path.join(d, n + ".svg")), at = (n, t) => texts(svg(n)).find(q => q.t === t), inZ = (z, p) => p.x > z.x && p.x < z.x + z.w && p.y > z.y && p.y < z.y + z.h, boxes = n => (svg(n).match(/rx="6"/g) || []).length;
+    for (const k of kinds) { const z = zones(svg(k)); check(z.length === 2 && boxes(k) === 3 && inZ(z[1], at(k, "x")) && !inZ(z[1], at(k, "y")) && inZ(z[0], at(k, "x")) && inZ(z[0], at(k, "y")) && !inZ(z[0], at(k, "w")) && has(svg(k), "Group") && !/ignored/.test(sec(r, k)), k + " { } inside a zone is a zone of its own"); }
+    const z = zones(svg("entity")); check(z.length === 1 && boxes("entity") === 3 && inZ(z[0], at("entity", "Ent")) && inZ(z[0], at("entity", "y")) && !inZ(z[0], at("entity", "w")) && ["# id", "field", "a --> b"].every(t => sec(r, "entity").includes(t)) && !/ignored.*"}"/.test(sec(r, "entity")), "entity { } stays one box, its lines are reported as ignored, the outer zone goes on"); });
+
+  await part("11 stray end", async d => {
+    const A = L('participant "A" as A', 'participant "B" as B'), src = { end: L(A, "A -> B : m", "end", "B -> A : n"), els: L(A, "else x", "A -> B : m"), open: L(A, "alt one", "A -> B : m", "loop two", "B -> A : n"), extra: L(A, "alt one", "A -> B : m", "end", "end", "else late", "B -> A : n") };
+    const r = await many(src, d), svg = n => read(path.join(d, n + ".svg"));
+    check(["end", "open", "extra"].every(n => has(svg(n), "m") && has(svg(n), "n")) && has(svg("els"), "m"), "a stray end or else does not stop the drawing");
+    check(/ignored.*"end"/.test(sec(r, "end")) && /ignored.*"else x"/.test(sec(r, "els")) && /ignored.*"end", "else late"/.test(sec(r, "extra")), "stray end and else are reported");
+    check(/without "end".*"alt one".*"loop two"/.test(sec(r, "open")) && has(svg("open"), "alt") && has(svg("open"), "loop") && !/NaN|undefined/.test(svg("open")), "frames without end are drawn and reported"); });
+
+  await part("12 CLI input", async d => {
+    const f = path.join(d, "a.puml"), o = path.join(d, "o"); fs.writeFileSync(f, box("a"));
+    const bad = [[path.join(d, "none.puml"), "none.puml"], ["--sizee", "--sizee"]].filter(([x, w]) => { const r = spawnSync(process.execPath, [path.join(root, "bin", "cli.js"), f, x, "--out", o, "--no-png"], { encoding: "utf8" }); return !(r.status === 2 && r.stderr.trim().split("\n").length === 1 && r.stderr.includes(w) && !fs.existsSync(o)); });
+    check(!bad.length, "CLI: a missing file and an unknown option stop with exit 2 and one line, no file " + bad.map(b => b[1])); });
+
+  await part("13 direction line", async () => {
+    const pr = await import("../src/plantuml-run.js");
+    for (const nl of ["\n", "\r\n"]) { const s = ["@startuml", "", "  left to right direction ", "", ":a;", "@enduml"].join(nl), t = (pr.dropDirection || (x => x.replace(/^\s*left to right direction\s*$/gm, "")))(s); check(t.split(/\r?\n/).indexOf(":a;") === 4 && !/direction/.test(t), "the direction line is blanked and line numbers stay (" + JSON.stringify(nl) + ")"); }
+    if (expect === "plantuml") { const r = await go([{ name: "f", source: L("@startuml", "", "left to right direction", "", "start", ":a;", "while (more ?)", ":b;", "endwhile", "if if if", "stop", "@enduml") }], dirOf("13"), { layout: "plantuml" }), n = /at line (\d+)/.exec(r.report); check(/PlantUML layout failed/.test(r.report) && (!n || n[1] === "10"), "PlantUML error line in a flow with a direction line: " + (n ? n[1] : "none given") + " (want 10)"); } });
+
+  await part("14 empty zone", async d => {
+    const r = await many({ one: L('rectangle "Empty" as e {', "}", 'rectangle "x" as x'), two: L('rectangle "Outside" as o {', 'node "Within" as i {', "}", "}", 'rectangle "x" as x'), full: L('rectangle "Outside" as o {', 'rectangle "Within" as i {', 'rectangle "x" as x', "}", "}") }, d);
+    check(/not drawn: .*"Empty"/.test(sec(r, "one")) && /not drawn: .*"Outside", "Within"/.test(sec(r, "two")) && !/ - OK/.test(sec(r, "one") + sec(r, "two")) && !/not drawn/.test(sec(r, "full")) && !r.ok, "an empty zone is reported by name, also one that holds only empty zones"); }); }
+
 // 4) 한글 글꼴: EXPECT_HANGUL_FONT=1 이면 한글 그림에 글자 빠짐이 없어야 한다(한글 글꼴이 설치된 환경)
 if (process.env.EXPECT_HANGUL_FONT === "1") check(!/glyphs missing/.test(r.report), "Hangul font chosen: " + lines[1]);
 

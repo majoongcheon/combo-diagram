@@ -6,6 +6,7 @@ import { Graphviz } from "@hpcc-js/wasm-graphviz";
 import { D, connPoints, site } from "./draw.js";
 import { C, roleKind, fillKind, isHuman, colorOf } from "./style.js";
 import { planFold } from "./fold.js";
+import { FRAMES } from "./parse.js";
 let GV = null;
 const CIRC = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮";
 const circ = t => { const m = t.match(/^(\d+)\.\s*(.*)$/); return m && +m[1] > 0 && +m[1] <= 15 ? CIRC[+m[1] - 1] + " " + m[2] : t; };
@@ -40,7 +41,7 @@ export function seqDiagram(P, tw, rich) {
   for (const st of steps) {
     const k = st[0];
     if (k === "m") { y += 44; lay.push([st, y]); } else if (k === "s") { y += 36; lay.push([st, y]); y += 22; }
-    else if (k === "alt" || k === "opt") { y += 34; lay.push([st, y]); } else if (k === "else") { y += 32; lay.push([st, y]); }
+    else if (FRAMES.has(k)) { y += 34; lay.push([st, y]); } else if (k === "else") { y += 32; lay.push([st, y]); }
     else if (k === "end") { y += 20; lay.push([["end"], y]); } else if (k === "note") { y += 40; lay.push([st, y]); }
   }
   let H = y + 20 + 60 + 12; const want = W / 2.05;
@@ -49,7 +50,7 @@ export function seqDiagram(P, tw, rich) {
   px.forEach((x, i) => d.line([[x, 76], [x, bot + 6]], C.GRID, { dash: true, arrow: false, width: 1, conn: { a: "p" + i + "t", b: "p" + i + "b", sa: 2, sb: 0, S: [x, 76], E: [x, bot + 6], orient: "v", type: "straight" } }));
   const frames = [], cur = [];
   for (const [st, yy] of lay) {
-    if (st[0] === "alt" || st[0] === "opt") cur.push({ st, y: yy, idx: new Set(), els: [], ext: 0 });
+    if (FRAMES.has(st[0])) cur.push({ st, y: yy, idx: new Set(), els: [], ext: 0 });
     else if (st[0] === "else") cur[cur.length - 1].els.push([st, yy]);
     else if (st[0] === "end") { const f = cur.pop(); f.y2 = yy; frames.push(f); }
     else if (cur.length) {
@@ -60,14 +61,15 @@ export function seqDiagram(P, tw, rich) {
       for (const f of cur) { ids.forEach(i => f.idx.add(i)); f.ext = Math.max(f.ext, ext); }
     }
   }
+  const cond = t => t ? "[" + t + "]" : "";  // 말이 없으면 대괄호도 그리지 않는다
   for (const f of frames) {
     if (!f.idx.size) continue; const xs = [...f.idx].map(i => px[i]);
     let lo = Math.min(...xs) - 60, hi = Math.max(Math.max(...xs) + 60, f.ext);
-    const guard = Math.max(tw("[" + f.st[1] + "]", 11), ...f.els.map(([es]) => tw("[" + es[1] + "]", 11)));
-    hi = Math.max(hi, lo + guard + 70); lo = Math.max(lo, 8); hi = Math.min(hi, W - 8);
-    d.frame(lo, f.y - 16, hi - lo, f.y2 - f.y + 10, f.st[0]);
-    d.label(lo + 48, f.y - 3, "[" + f.st[1] + "]", C.INK, 11, "start", false, true);
-    for (const [es, ey] of f.els) { d.line([[lo, ey - 18], [hi, ey - 18]], C.GRID, { dash: true, arrow: false, width: 1 }); d.label(lo + 8, ey - 3, "[" + es[1] + "]", C.INK, 11, "start", false, true); }
+    const guard = Math.max(tw(cond(f.st[1]), 11), ...f.els.map(([es]) => tw(cond(es[1]), 11))), tabW = Math.max(40, tw(f.st[0], 11) + 12);
+    hi = Math.max(hi, lo + guard + tabW + 30); lo = Math.max(lo, 8); hi = Math.min(hi, W - 8);
+    d.frame(lo, f.y - 16, hi - lo, f.y2 - f.y + 10, f.st[0], tabW);
+    if (f.st[1]) d.label(lo + tabW + 8, f.y - 3, cond(f.st[1]), C.INK, 11, "start", false, true);
+    for (const [es, ey] of f.els) { d.line([[lo, ey - 18], [hi, ey - 18]], C.GRID, { dash: true, arrow: false, width: 1 }); if (es[1]) d.label(lo + 8, ey - 3, cond(es[1]), C.INK, 11, "start", false, true); }
   }
   for (const [st, yy] of lay) {
     if (st[0] === "m") { const [, a, bb, t, c, dash] = st, x1 = px[a], x2 = px[bb], dd = x2 > x1 ? 1 : -1;
@@ -183,18 +185,37 @@ export function connector(A, B, route, splines, others) {
   for (const [sa, sb] of pairs) { const c = tryC(sa, sb, "straight"); if (c) return c; }
   return null;
 }
+// 선을 구역 테두리에서 자른다: 구역 안 상자까지 간 Graphviz 경로에서 구역 밖 부분만 남긴다. end: 끝 쪽이 구역이면 참
+function clip(poly, z, end) {
+  const p = end ? poly : [...poly].reverse(), i = p.findIndex(q => hit(q, z, 0)); if (i < 1) return poly;
+  const [a, b] = [p[i - 1], p[i]], t = Math.max(0, ...[0, 1].flatMap(k => { const lo = k ? z.y : z.x, hi = lo + (k ? z.h : z.w), dd = b[k] - a[k]; return a[k] < lo ? [(lo - a[k]) / dd] : a[k] > hi ? [(hi - a[k]) / dd] : []; }));
+  const out = [...p.slice(0, i), [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]]; return end ? out : out.reverse();
+}
 export async function graphDiagram(P, splines, tw, rich, opt = {}) {
   if (!GV) GV = await Graphviz.load();
-  for (const e of P.edges) for (const x of [e.a, e.b]) if (!P.parts[x]) { P.parts[x] = { kind: "rectangle", name: x, sub: "" }; P.order.push(x); }
+  // 구역(묶음)으로 가는 · 구역에서 나오는 선(v0.9.1): 배치는 구역 안의 상자 하나(대표)와 잇고, 그릴 때 구역 테두리에서 끝낸다
+  const kids = ci => P.clusters.flatMap((c, i) => c.up === ci ? [i] : []), inside = ci => new Set([...P.clusters[ci].nodes, ...kids(ci).flatMap(i => [...inside(i)])]);
+  const emptyZones = P.clusters.filter((c, i) => !inside(i).size).map(c => c.label || c.id);
+  const zoneOf = x => P.parts[x] ? -1 : P.clusters.findIndex(c => c.id === x), undrawn = [], ends = P.edges.map(e => {
+    const za = zoneOf(e.a), zb = zoneOf(e.b); if (za < 0 && zb < 0) return { a: e.a, b: e.b, za, zb };
+    const A = za < 0 ? new Set([e.a]) : inside(za), B = zb < 0 ? new Set([e.b]) : inside(zb);
+    const why = !A.size || !B.size ? "the zone is empty" : [...A].some(x => B.has(x)) ? "one end is inside the other" : "";
+    if (why) { undrawn.push('"' + e.a + " --> " + e.b + (e.t ? " : " + e.t : "") + '" (' + why + ")"); return null; }
+    // 대표: 들어가는 선은 구역 흐름의 첫 상자, 나오는 선은 마지막 상자
+    const first = [...B].find(x => !P.edges.some(k => k.b === x && B.has(k.a))) || [...B][0], last = [...A].reverse().find(x => !P.edges.some(k => k.a === x && A.has(k.b))) || [...A].at(-1);
+    return { a: za < 0 ? e.a : last, b: zb < 0 ? e.b : first, za, zb, A, B };
+  });
+  for (const e of P.edges) for (const x of [e.a, e.b]) if (!P.parts[x] && zoneOf(x) < 0) { P.parts[x] = { kind: "rectangle", name: x, sub: "" }; P.order.push(x); }
   const parts = Object.values(P.parts), hasD = parts.some(p => p.kind === "diamond");
   const L = ["digraph G {", "rankdir=" + (P.lr ? "LR" : "TB") + ";", "splines=" + splines + "; nodesep=" + (hasD ? "0.9" : "0.35") + "; ranksep=" + (P.edges.some(e => e.t) ? "1.3" : "0.9") + "; compound=true;",
     'node [shape=box fixedsize=true label=""]; edge [arrowsize=0.6];'];
   const nd = a => { const [w, h] = nodeSize(P.parts[a], tw); return q(a) + " [width=" + (w / 72).toFixed(3) + " height=" + (h / 72).toFixed(3) + "];"; };
   const inc = new Set();
-  P.clusters.forEach((c, ci) => { L.push('subgraph "cluster_' + ci + '" { margin=18; label=' + (c.label ? box(tw(c.label, 11) + 14, 16) : '""') + ";"); for (const a of c.nodes) { L.push(nd(a)); inc.add(a); } L.push("}"); });
+  const sub = (c, ci) => { L.push('subgraph "cluster_' + ci + '" { margin=18; label=' + (c.label ? box(tw(c.label, 11) + 14, 16) : '""') + ";"); for (const a of c.nodes) { L.push(nd(a)); inc.add(a); } for (const i of kids(ci)) sub(P.clusters[i], i); L.push("}"); };
+  for (const i of kids(-1)) sub(P.clusters[i], i);
   for (const a of P.order) if (!inc.has(a)) L.push(nd(a));
   const lab = t => t.replace(/<</g, "«").replace(/>>/g, "»");
-  P.edges.forEach((e, i) => { const t = e.t ? " " + (splines === "ortho" ? "xlabel" : "label") + "=" + box(tw(lab(e.t), 10) + 8, 14) : ""; L.push(q(e.a) + " -> " + q(e.b) + ' [id="e' + i + '"' + t + "];"); });
+  P.edges.forEach((e, i) => { const n = ends[i]; if (!n) return; const t = e.t ? " " + (splines === "ortho" ? "xlabel" : "label") + "=" + box(tw(lab(e.t), 10) + 8, 14) : ""; L.push(q(n.a) + " -> " + q(n.b) + ' [id="e' + i + '"' + t + "];"); });
   if (hasD) {
     // 판정 그림: 「아니오」 등 갈래 상자는 판정과 같은 줄(옆)에, 나머지 흐름은 한 줄로 곧게
     const side = new Set();
@@ -204,7 +225,7 @@ export async function graphDiagram(P, splines, tw, rich, opt = {}) {
   L.push("}");
   const g = JSON.parse(GV.layout(L.join("\n"), "json", "dot"));
   const bb = g.bb.split(",").map(Number), M = 24, X = x => x + M, Y = y => bb[3] - y + M;
-  const d = new D(bb[2] + 2 * M, bb[3] + 2 * M, rich); d.dot = L.join("\n"); d.routes = 0;
+  const d = new D(bb[2] + 2 * M, bb[3] + 2 * M, rich); d.dot = L.join("\n"); d.routes = 0; d.undrawn = undrawn; d.emptyZones = emptyZones;
   const zlab = [], elab = [], rect = {}, zones = [], routes = {};
   for (const o of g.objects || []) {
     if (o.name.startsWith("cluster_") && o.bb) { const [x0, y0, x1, y1] = o.bb.split(",").map(Number); zones.push({ x: X(x0), y: Y(y1), w: x1 - x0, h: y1 - y0, ci: +o.name.slice(8) }); }
@@ -215,10 +236,13 @@ export async function graphDiagram(P, splines, tw, rich, opt = {}) {
     for (const tk of e.pos.split(/\s+/)) { if (tk.startsWith("e,")) endp = tk.slice(2).split(",").map(Number); else if (!tk.startsWith("s,")) pts.push(tk.split(",").map(Number)); }
     const poly = bez(pts); if (endp) poly.push(endp); routes[+e.id.slice(1)] = poly.map(([x, y]) => [X(x), Y(y)]);
   }
-  // 긴 한 줄 흐름이면 여러 줄로 접는다(fold.js). 접지 않으면 좌표를 바꾸지 않는다
+  // 바깥 구역을 먼저 그려 안쪽 구역이 위에 보이게 한다
+  const depth = ci => ci < 0 ? 0 : 1 + depth(P.clusters[ci].up); zones.sort((a, b) => depth(a.ci) - depth(b.ci));
+  // 긴 한 줄 흐름이면 여러 줄로 접는다(fold.js). 접지 않으면 좌표를 바꾸지 않는다. 겹친 구역 · 구역에 닿는 선이 있으면 접지 않는다
+  const noFold = P.clusters.some(c => c.up >= 0) || ends.some(n => n && (n.za >= 0 || n.zb >= 0));
   const ids = (g.edges || []).map(e => +e.id.slice(1));
   const px = [...parts.map(p => p.sub ? 10 : ["usecase", "start", "diamond"].includes(p.kind) ? 12 : 13), ...P.edges.map(e => e.t ? 10 : 99), ...P.clusters.map(c => c.label ? 11 : 99)];
-  const F = opt.fold === "off" ? null : planFold({ rect, zones, edges: ids.map(i => ({ a: P.edges[i].a, b: P.edges[i].b, poly: routes[i], lw: P.edges[i].t ? tw(lab(P.edges[i].t), 10) + 8 : 0 })),
+  const F = opt.fold === "off" || noFold ? null : planFold({ rect, zones, edges: ids.map(i => ({ a: P.edges[i].a, b: P.edges[i].b, poly: routes[i], lw: P.edges[i].t ? tw(lab(P.edges[i].t), 10) + 8 : 0 })),
     isDiamond: a => P.parts[a].kind === "diamond", lr: P.lr, box: opt.box || [885, 432], minPx: Math.min(...px), w: d.w, h: d.h, crosses, pathMid });
   if (F) {
     d.w = F.w; d.h = F.h; d.fold = { rows: F.rows, lr: P.lr, from: F.from, to: F.to };
@@ -226,18 +250,26 @@ export async function graphDiagram(P, splines, tw, rich, opt = {}) {
     zones.forEach((z, k) => { zones[k] = F.move(z); });
     for (const [k, r] of Object.entries(rect).map(([k, r]) => [k, F.move(r)])) rect[k] = r;
   }
-  for (const z of zones) { d.zone(z.x, z.y, z.w, z.h, "", rich ? zlab.length : null); zlab.push([z.x + z.w / 2, z.y + 4, P.clusters[z.ci].label]); }
+  for (const z of zones) { d.zone(z.x, z.y, z.w, z.h, "", rich ? zlab.length : null, "zone:" + z.ci); zlab.push([z.x + z.w / 2, z.y + 4, P.clusters[z.ci].label]); }
+  // 구역 쪽 끝: 구역을 상자처럼 본다. 윗변 가운데에는 구역 이름이 있으므로 이름을 비켜 붙인다
+  const zoneEnd = (ci, o) => { const z = zones.find(v => v.ci === ci), t = P.clusters[ci].label, half = t ? tw(t, 11) / 2 + 14 : 0, mid = z.x + z.w / 2; let x = Math.min(z.x + z.w - 12, Math.max(z.x + 12, o.x + o.w / 2));
+    if (Math.abs(x - mid) < half) x = x > mid ? Math.min(z.x + z.w - 6, mid + half) : Math.max(z.x + 6, mid - half);
+    return { ...z, at: [(x - z.x) / z.w] }; };
   ids.forEach((i, k) => {
-    const E = P.edges[i], poly = routes[i], link = F && F.links[k];
+    const E = P.edges[i], N = ends[i], link = F && F.links[k];
     const st = E.t.toLowerCase(); let c, dash;
     if (st.includes("include") || st.includes("extend")) { c = C.ACC; dash = true; }
-    else { const pa = P.parts[E.a]; const human = pa.kind === "actor" && (rich ? isHuman(pa) : E.a === P.order[0]); c = colorOf(E.col, human ? C.LINK : C.MUTED); dash = E.dashGraph; }
+    else { const pa = P.parts[E.a]; const human = pa?.kind === "actor" && (rich ? isHuman(pa) : E.a === P.order[0]); c = colorOf(E.col, human ? C.LINK : C.MUTED); dash = E.dashGraph; }
     const width = dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.3);
-    const others = Object.entries(rect).filter(([k]) => k !== E.a && k !== E.b).map(([, r]) => r);
-    const cn = opt.lines === "route" || E.a === E.b ? null : link ? link.conn : connector(rect[E.a], rect[E.b], poly, splines, others);
+    let RA = rect[E.a], RB = rect[E.b], poly = routes[i];
+    if (N.za >= 0) { RA = zoneEnd(N.za, RB || zones.find(v => v.ci === N.zb)); poly = clip(poly, RA, false); }
+    if (N.zb >= 0) { RB = zoneEnd(N.zb, RA); poly = clip(poly, RB, true); }
+    const ia = N.za >= 0 ? "zone:" + N.za : E.a, ib = N.zb >= 0 ? "zone:" + N.zb : E.b;
+    const others = Object.entries(rect).filter(([k]) => k !== E.a && k !== E.b && !N.A?.has(k) && !N.B?.has(k)).map(([, r]) => r);
+    const cn = opt.lines === "route" || E.a === E.b ? null : link ? link.conn : connector(RA, RB, poly, splines, others);
     let path;
-    if (cn) { d.line(cn.pts, c, { dash, width, conn: { a: E.a, b: E.b, sa: cn.sa, sb: cn.sb, S: cn.S, E: cn.E, orient: cn.orient, type: cn.type, adj: cn.adj } }); path = cn.pts; }
-    else { path = link ? link.pts : touch(touch(poly, rect[E.a], P.parts[E.a].kind, false), rect[E.b], P.parts[E.b].kind, true); d.line(path, c, { dash, width }); d.routes++; }
+    if (cn) { d.line(cn.pts, c, { dash, width, conn: { a: ia, b: ib, sa: cn.sa, sb: cn.sb, S: cn.S, E: cn.E, orient: cn.orient, type: cn.type, adj: cn.adj } }); path = cn.pts; }
+    else { path = link ? link.pts : touch(touch(poly, RA, P.parts[E.a]?.kind, false), RB, P.parts[E.b]?.kind, true); d.line(path, c, { dash, width }); d.routes++; }
     if (E.t) { const [mx, my] = pathMid(link && !link.conn ? longest(path) : path); elab.push([mx, my + 4, lab(E.t), c]); }
   });
   for (const a of Object.keys(rect)) {

@@ -18,11 +18,14 @@ export function findPlantuml() {
   if (ok("plantuml", ["-version"])) return (FOUND = { cmd: "plantuml", args: [], where: "plantuml (PATH)" });
   return (FOUND = null);
 }
+// 활동 그림에서 방향 줄만 비운다. 줄 수는 그대로 둔다(title 과 같은 까닭, v0.9.1)
+export const dropDirection = src => src.replace(/^[^\S\r\n]*left to right direction[^\S\r\n]*$/gm, "");
 export function toPlantuml(src, font) {
   // combo 문법은 PlantUML 문법의 부분집합이라 그대로 보낸다(":글; <<#색>>" 도 PlantUML 1.2026 의 색 문법). title 은 슬라이드 제목이 되므로 그림 안에서는 뺀다
   // 글꼴을 정하지 않았으면 combo 와 같은 글꼴로 PlantUML 이 글자 폭을 재게 한다
   // 돌려주는 off: 앞에 더한 줄 수. PlantUML 오류 줄 번호를 사용자의 .puml 줄 번호로 되돌릴 때 쓴다
-  let s = src.replace(/^\s*title\s.*$/gm, ""), off = 0;
+  // title 줄은 그 줄만 비운다: \s 는 줄바꿈도 받아 앞의 빈 줄까지 지웠고, 그만큼 오류 줄 번호가 어긋났다(v0.9.1)
+  let s = src.replace(/^[^\S\r\n]*title[^\S\r\n].*$/gm, ""), off = 0;
   if (!/^\s*@start/m.test(s)) { s = "@startuml\n" + s + "\n@enduml"; off++; }
   if (font && !/^\s*skinparam\s+defaultFontName/im.test(s)) { s = s.replace(/^(\s*@start\w*[^\n]*\n)/m, "$1skinparam defaultFontName \"" + font.replace(/"/g, "") + "\"\n"); off++; }
   return { s, off };

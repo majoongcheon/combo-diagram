@@ -3,7 +3,7 @@ import fs from "fs"; import path from "path"; import { createRequire } from "mod
 import { parse, parseActivity, isActivity } from "./parse.js";
 import { seqDiagram, graphDiagram } from "./layout.js";
 import { fromSvg as importSvg, NAMES } from "./svg-import.js";
-import { findPlantuml, runPlantuml, toPlantuml } from "./plantuml-run.js";
+import { findPlantuml, runPlantuml, toPlantuml, dropDirection } from "./plantuml-run.js";
 import { buildPptx, growPt } from "./pptx.js";
 import { resolveFont, fontsCovering } from "./font.js";
 import { applyPalette } from "./style.js";
@@ -57,6 +57,25 @@ function samePath(a, b) {
   const n = p => { let r = path.resolve(p); try { r = fs.realpathSync.native(r); } catch {} return process.platform === "win32" || process.platform === "darwin" ? r.toLowerCase() : r; };
   return n(a) === n(b);
 }
+// 결과 파일 이름 정하기(v0.9.1). mcp.js 도 .puml 사본의 이름을 맞추려고 부른다. 이미 정한 이름을 다시 넣으면 그대로 나온다
+//  - 결과 SVG 가 입력 SVG 와 같은 파일이면 _combo 를 붙인다(원본을 덮어쓰지 않는다)
+//  - 앞 그림과 이름이 같으면(대소문자만 다른 것 포함) _2 · _3 을 붙인다. was 에 처음 이름을 남겨 보고에 적는다
+export function nameInputs(inputs, outDir) {
+  const low = s => String(s).toLowerCase(), used = new Set(), asked = new Set(inputs.map(i => low(i.name)));
+  const isInput = (i, n, exts) => exts.some(x => inputs.some(k => k.path && k !== i && samePath(k.path, path.join(outDir, n + x))));
+  return inputs.map(i => {
+    const exts = i.path ? [".svg"] : [".svg", ".plantuml.svg", ".puml"];   // 글로 받은 그림은 mcp.js 가 원문도 이 이름으로 쓴다
+    const own = i.path && samePath(i.path, path.join(outDir, i.name + ".svg")), root = own ? i.name + "_combo" : i.name, bad = n => used.has(low(n)) || isInput(i, n, exts);
+    let name = root; for (let k = 2; bad(name) || (k > 2 && asked.has(low(name))); k++) name = root + "_" + k;
+    used.add(low(name)); return { ...i, name, was: i.was ?? (name === root ? undefined : i.name) };
+  });
+}
+// --min-pt · min_pt: 0 보다 큰 수가 아니면 오류(전에는 크기가 NaN 인 pptx 를 만들었다, v0.9.1)
+export function minPtOf(v, what = "minPt") {
+  const n = typeof v === "number" || (typeof v === "string" && v.trim()) ? Number(v) : NaN;
+  if (!(n > 0 && Number.isFinite(n))) throw new Error(what + " needs a number greater than 0, got " + JSON.stringify(v));
+  return n;
+}
 // 입력이 SVG 인지: 앞의 선언 · 주석 · DOCTYPE 을 하나씩 건너뛴다(한 정규식으로 묶으면 주석이 많을 때 수십 초가 걸린다)
 function isSvg(s) {
   const skip = /\s*(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>\[]*(?:\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]\s*)?>)/iy, root = /\s*<svg[\s>]/iy;
@@ -71,7 +90,7 @@ export function render(inputs, opt = {}) {
 
 async function renderOne(inputs, opt = {}) {
   // inputs: [{name, source}] ; opt: {outDir, pptx, header, size:'fit'|'grow', minPt, font, fontFile, color:'rich'|'plain', png:true, lines:'connector'|'route', fold:'auto'|'off' (긴 한 줄 흐름을 여러 줄로 접기, 내장 배치만), layout:'builtin'|'plantuml' (default: env COMBO_LAYOUT or builtin), palette: spec_lock.md | .json (default: env COMBO_PALETTE), deck: 넣을 pptx (inputs 의 slide · slot 자리에 그림을 넣는다)}
-  const o = { size: "fit", minPt: 1.0, color: "rich", png: true, ...opt }, rich = o.color !== "plain";
+  const o = { size: "fit", color: "rich", png: true, ...opt, minPt: opt.minPt == null ? 1.0 : minPtOf(opt.minPt) }, rich = o.color !== "plain";
   // 색표: 옵션 palette → 환경 변수 COMBO_PALETTE. 없으면 기본 색. 호출마다 기본값에서 다시 시작한다
   const palFile = o.palette || process.env.COMBO_PALETTE || "";
   const pal = palFile ? loadPalette(palFile) : { roles: {} }, typo = pal.typo || {};
@@ -84,6 +103,7 @@ async function renderOne(inputs, opt = {}) {
   const fontName = o.font || (!o.fontFile && (typo.font || (tf && !tf.startsWith("+") ? tf : ""))) || undefined;
   const F = resolveFont(fontName, o.fontFile, allText), tw = (t, size) => [...(t || "")].reduce((a, ch) => a + size * F.cw(ch), 0);
   fs.mkdirSync(o.outDir, { recursive: true });
+  inputs = nameInputs(inputs, o.outDir);
   const made = [], report = [], files = [];
   let layout = (o.layout || process.env.COMBO_LAYOUT || "builtin").trim().toLowerCase();
   // 잘못 쓴 값은 내장 배치로 두고 알린다
@@ -95,7 +115,10 @@ async function renderOne(inputs, opt = {}) {
   report.push("combo-diagram " + VERSION + " · layout: " + layout + note, "font: " + F.name + " (" + F.src + ")");
   if (pal.note) report.push(pal.note + (typo.font ? "; font_family " + typo.font : "") + (typo.minPt ? "; diagram text " + typo.minPt + "-" + typo.maxPt + " pt" : ""));
   if (deckErr) report.push(deckErr);
-  const fromSvg = async (name, title, source, pre = [], auto = false) => {
+  for (const i of inputs) if (i.was) report.push("[" + i.name + "] renamed from '" + i.was + "': another diagram or input file in this call has the same name");
+  report.push(...(o.notes || []));
+  const fromSvg = async (inp, title, source, pre = [], auto = false) => {
+    const name = inp.name;
     // PlantUML 이 그린 SVG: 배치는 그대로, 스타일만 combo 로
     // 다른 도구(Graphviz · Mermaid · draw.io · abc:diagram 자료가 든 SVG)의 SVG 도 받는다. 모르는 SVG 는 짐작하거나 그림 그대로 넣고, 그렇다고 알린다
     const r = importSvg(source, tw, rich, { lines: o.lines }), d = r.d, pu = r.from === "plantuml", tool = NAMES[r.from];
@@ -119,15 +142,14 @@ async function renderOne(inputs, opt = {}) {
     report.push("[" + name + "] " + (pu ? "plantuml-svg " + r.type : "svg from " + tool + (r.guess ? " (guessed)" : r.picture ? " (picture)" : "")) + ", " + r.boxes + " box(es), " + r.glued + " glued line(s), " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
     for (const w of warn) report.push("  - " + w);
     // 그림 안의 그림(SVG)에는 resvg 가 글꼴을 주지 않아 글이 빠진다 → PNG 를 만들 때는 위에서 그린 PNG 를 쓴다
-    made.push({ name, title, d, svg: r.picture ? svg.replace(/data:image\/svg\+xml;base64,[^"]*/, () => "data:image/png;base64," + Buffer.from(d.ops[0].png).toString("base64")) : svg, warn });
+    made.push({ name, inp, title, d, svg: r.picture ? svg.replace(/data:image\/svg\+xml;base64,[^"]*/, () => "data:image/png;base64," + Buffer.from(d.ops[0].png).toString("base64")) : svg, warn });
   };
   const failed = [];
   for (const inp of inputs) {
-    let { name, source } = inp;
+    const { name, source } = inp;
     if (isSvg(source)) {
-      if (inp.path && path.resolve(inp.path) === path.resolve(o.outDir, name + ".svg")) name += "_combo";
       // 그림 하나를 못 읽어도 함께 준 다른 그림은 만든다
-      try { await fromSvg(name, inp.title || name, source); }
+      try { await fromSvg(inp, inp.title || name, source); }
       catch (e) { failed.push(Object.assign(e, { name })); report.push("[" + name + "] failed: " + e.message); }
       continue;
     }
@@ -138,14 +160,15 @@ async function renderOne(inputs, opt = {}) {
     let src = source;
     if (pu && actLR) {
       if (!parseActivity(source, HANGUL.test(source) ? "예" : "yes").unknown.length) pre = ["direction: decision flow laid out left to right by the built-in layout (PlantUML activity diagrams have no direction setting)"];
-      else { src = source.replace(/^\s*left to right direction\s*$/gm, ""); pre = ["direction: 'left to right direction' ignored - PlantUML activity diagrams have no direction setting and this flow uses syntax the built-in layout cannot read; split the flow or use --size grow"]; }
+      else { src = dropDirection(source); pre = ["direction: 'left to right direction' ignored - PlantUML activity diagrams have no direction setting and this flow uses syntax the built-in layout cannot read; split the flow or use --size grow"]; }
     }
     if (pu && !(actLR && src === source) && !(!isActivity(source) && parse(source).seq)) {
       // 설정이 plantuml 이면 순서 그림을 뺀 그림은 PlantUML 로 배치한다(순서 그림은 내장 배치가 같은 모양)
       const t = toPlantuml(src, F.name), r = runPlantuml(pu, t.s, t.off);
       // PlantUML 이 순서 그림으로 읽은 것(participant 선언 없이 A -> B 만)은 내장 배치로: 순서 그림 SVG 가져오기는 지원하지 않는다
       if (r.svg && /class="participant/.test(r.svg)) pre = ["PlantUML reads this as a sequence diagram; built-in layout used. Declare the participants (actor / participant) to get the built-in sequence layout."];
-      else if (r.svg) { fs.writeFileSync(path.join(o.outDir, name + ".plantuml.svg"), r.svg); await fromSvg(name, parse(source).title || name, r.svg, pre, true); continue; }
+      else if (r.svg) { // PlantUML 이 그린 중간 파일. 같은 이름의 입력 원본이나 다른 그림의 결과가 있으면 남기지 않는다
+        const mid = path.join(o.outDir, name + ".plantuml.svg"); if (!inputs.some(i => (i.path && samePath(i.path, mid)) || i.name.toLowerCase() === name.toLowerCase() + ".plantuml")) fs.writeFileSync(mid, r.svg); await fromSvg(inp, parse(source).title || name, r.svg, pre, true); continue; }
       else pre = ["PlantUML layout failed, built-in layout used: " + r.error];
     }
     const P = isActivity(source) ? parseActivity(source, HANGUL.test(source) ? "예" : "yes") : parse(source);
@@ -160,11 +183,14 @@ async function renderOne(inputs, opt = {}) {
     // 덱에 넣을 때는 자리 크기로 글자 pt 를 따로 재므로, 16:9 단독 쪽 기준의 글자 크기 · 채움 검사는 하지 않는다(피클 #9 의견)
     const warn = pre.concat(checks(d, tw, o.deck ? Infinity : slideSc));
     if (fill < FILL_MIN && o.size !== "grow" && !o.deck) warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the diagram is a wide band or tall column, so text gets small. Try 'left to right direction' (or remove it), or split the diagram.");
+    if (d.emptyZones?.length) warn.push("not drawn: empty zone " + d.emptyZones.map(z => '"' + z + '"').join(", ") + ". Put a box in it or remove it.");
+    if (P.open?.length) warn.push('frame without "end": ' + P.open.map(s => JSON.stringify(s)).join(", ") + ". It is drawn down to the last line.");
+    if (d.undrawn?.length) warn.push("not drawn: arrow to or from a zone " + d.undrawn.join(", ") + ". Draw it to a box instead.");
     if (P.unknown.length) warn.push("ignored lines (unsupported syntax): " + P.unknown.slice(0, 5).map(s => JSON.stringify(s)).join(", ") + (P.unknown.length > 5 ? " ..." : ""));
     report.push("[" + name + "] " + (P.seq ? "sequence" : "graph") + " " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));
     if (d.fold) report.push("  folded: the long flow is drawn in " + d.fold.rows + (d.fold.lr ? " rows, each read left to right" : " columns, each read top to bottom") + "; smallest text " + d.fold.from.toFixed(1) + " -> " + d.fold.to.toFixed(1) + " pt (fold: off keeps one line)");
     for (const w of warn) report.push("  - " + w);
-    made.push({ name, title: P.title || name, d, svg, warn });
+    made.push({ name, inp, title: P.title || name, d, svg, warn });
   }
   if (failed.length && !made.length) throw failed[0];   // 만든 것이 하나도 없으면 전처럼 오류로 알린다
   if (F.missing.size) report.push("glyphs missing in " + F.name + ": " + [...F.missing].slice(0, 20).join("") + " (widths estimated; PNG uses another installed font for them). Consider --font.");
@@ -187,7 +213,7 @@ async function renderOne(inputs, opt = {}) {
     else {
       let placed = 0;
       for (const m of made) {
-        const inp = inputs.find(i => i.name === m.name) || {};
+        const inp = m.inp;   // 이름으로 찾지 않는다: 이름이 같은 그림이나 _combo 가 붙은 그림이 남의 자리를 쓰거나 자리를 못 찾았다(v0.9.1)
         if (!inp.slide || inp.slot == null || inp.slot === "") { m.warn.push("not placed: give slide and slot for this diagram"); report.push("deck: [" + m.name + "] not placed - give slide and slot"); continue; }
         const spot = findSlot(deck, +inp.slide, inp.slot);
         if (spot.error) { m.warn.push(spot.error); report.push("deck: [" + m.name + "] " + spot.error); continue; }
