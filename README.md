@@ -122,7 +122,7 @@ See [src/guide.md](src/guide.md) (the same text the `diagram_guide` tool returns
 | Diagram | Detected when | Main lines |
 |---|---|---|
 | Sequence | `participant`, or a frame word such as `alt` / `opt` / `loop` | `A -> B : 1. text`, `A --> B` (reply), `alt / else / end` (also `opt`, `loop`, `par`, `group`, `critical`, `break`; the frame shows that word), `note over A, B : text` |
-| Use case, architecture | otherwise | `actor`, `usecase`, `rectangle`, `database`, `rectangle "zone" as Z { … }` (also `node`, `component`, `database`; zones can be nested, and `A --> Z` ends on the zone border), `A ..> B : <<include>>`, `left to right direction` |
+| Use case, architecture | otherwise | `actor`, `usecase`, `rectangle`, `database`, `rectangle "zone" as Z { … }` (also `package`, `folder`, `frame`, `cloud`, `storage`, `card`, `artifact`, `file`, `stack`, `hexagon`, `process`, `action`, `node`, `component`, `database`; zones can be nested, and `A --> Z` ends on the zone border), `A ..> B : <<include>>`, `left to right direction` |
 | Decision flow | `:text;` or `if (…)` | `:step;`, `if (question ?) then (no) … endif`, `:text; <<#EEEEEE>>` |
 
 ## Fonts
@@ -206,13 +206,13 @@ combo-diagram lays out only sequence, use case / architecture and simple decisio
 
 | | combo-diagram | PlantUML |
 |---|---|---|
-| Syntax | A small subset (`src/parse.js`): 12 declaration words, `A -> B` arrows, `alt / opt / note over`, `:step;` and `if / else / endif` | A full parser per diagram type (class, state, ERD, activity, mindmap, gantt, salt, …) |
+| Syntax | A small subset (`src/parse.js`): 12 declaration words, 12 more for zones, `A -> B` arrows, `alt / opt / note over`, `:step;` and `if / else / endif` | A full parser per diagram type (class, state, ERD, activity, mindmap, gantt, salt, …) |
 | Layout | Two methods: text-width spacing for sequence, and Graphviz for everything else as plain boxes and arrows | A layout per type: class compartments and nested states on top of Graphviz, a dedicated activity engine (loop-back lines, swimlane columns, fork / join bars), mindmap and gantt engines |
 | Output | Editable PowerPoint shapes, glued connectors, role colors, check report | Image only (SVG / PNG); boxes cannot be edited in PowerPoint |
 
 So each does the part it is good at: **PlantUML lays out, combo-diagram turns the result into editable, styled, checked slides.**
 
-- Adding these diagram types to combo-diagram directly would differ in cost: `package {}`, `cloud`, reverse arrows are small syntax additions; class compartments need a new box shape; activity loops, swimlanes and fork need a new layout engine — rebuilding PlantUML. Reading PlantUML's SVG reuses that work instead.
+- Adding these diagram types to combo-diagram directly would differ in cost: a `cloud` box without `{}`, reverse arrows are small syntax additions; class compartments need a new box shape; activity loops, swimlanes and fork need a new layout engine — rebuilding PlantUML. Reading PlantUML's SVG reuses that work instead.
 - combo-diagram stays install-free (Node only). PlantUML needs Java (~150 MB with a JRE); only people who need these diagram types install it.
 - The SVG can come from any PC (or a colleague): the PC that makes slides needs no Java. Nothing is sent to a server — use a local PlantUML, not the public online server, for private diagrams.
 - PlantUML SVG marks boxes (`entity`) and arrows (`link`, with both end boxes) for class, state, ERD, use case and component diagrams, so arrows become glued connectors. Activity and mindmap SVGs have no such marks; boxes are recognised by shape and line ends are matched to box edges.
@@ -220,7 +220,7 @@ So each does the part it is good at: **PlantUML lays out, combo-diagram turns th
 ### What combo-diagram checks
 
 The same for .puml and SVG input:
-- low fill (< 0.55 of the slide area), small text (< 7 pt on the slide), text overflow (text wider than its box, measured from the font file), tag overlap, label overlap, label on a box, lines kept as free paths, ignored lines (unsupported syntax, or `end` / `else` without a frame), frames without `end`, empty zones and arrows that are not drawn, glyphs missing in the font, `approximation`, `guessed`, `picture` (SVG input).
+- low fill (< 0.55 of the slide area), small text (< 7 pt on the slide), text overflow (text wider than its box, measured from the font file), tag overlap, label overlap, label on a box, lines kept as free paths, ignored lines (unsupported syntax, or `end` / `else` without a frame), frames without `end`, zones without `}`, empty zones, zones in a sequence diagram, groups and arrows that are not drawn, glyphs missing in the font, `approximation`, `guessed`, `picture` (SVG input).
 - Not checked: whether arrows and content match your source, and whether word-based colors are right — open the PNG once and compare with the source.
 
 ### Design with PlantUML first (setting)

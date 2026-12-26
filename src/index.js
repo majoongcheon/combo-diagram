@@ -76,6 +76,8 @@ export function minPtOf(v, what = "minPt") {
   if (!(n > 0 && Number.isFinite(n))) throw new Error(what + " needs a number greater than 0, got " + JSON.stringify(v));
   return n;
 }
+// } 가 없는 구역을 알리는 말. 내장 배치와 PlantUML 배치가 같이 쓴다(PlantUML 도 알리지 않고 그린다)
+const unclosed = P => P.unclosed?.length ? ['zone without "}": ' + P.unclosed.map(s => JSON.stringify(s)).join(", ") + '. Everything after its "{" is drawn inside it. Add the missing "}" there or in a zone inside it.'] : [];
 // 입력이 SVG 인지: 앞의 선언 · 주석 · DOCTYPE 을 하나씩 건너뛴다(한 정규식으로 묶으면 주석이 많을 때 수십 초가 걸린다)
 function isSvg(s) {
   const skip = /\s*(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>\[]*(?:\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]\s*)?>)/iy, root = /\s*<svg[\s>]/iy;
@@ -168,7 +170,7 @@ async function renderOne(inputs, opt = {}) {
       // PlantUML 이 순서 그림으로 읽은 것(participant 선언 없이 A -> B 만)은 내장 배치로: 순서 그림 SVG 가져오기는 지원하지 않는다
       if (r.svg && /class="participant/.test(r.svg)) pre = ["PlantUML reads this as a sequence diagram; built-in layout used. Declare the participants (actor / participant) to get the built-in sequence layout."];
       else if (r.svg) { // PlantUML 이 그린 중간 파일. 같은 이름의 입력 원본이나 다른 그림의 결과가 있으면 남기지 않는다
-        const mid = path.join(o.outDir, name + ".plantuml.svg"); if (!inputs.some(i => (i.path && samePath(i.path, mid)) || i.name.toLowerCase() === name.toLowerCase() + ".plantuml")) fs.writeFileSync(mid, r.svg); await fromSvg(inp, parse(source).title || name, r.svg, pre, true); continue; }
+        const mid = path.join(o.outDir, name + ".plantuml.svg"); if (!inputs.some(i => (i.path && samePath(i.path, mid)) || i.name.toLowerCase() === name.toLowerCase() + ".plantuml")) fs.writeFileSync(mid, r.svg); const Q = parse(source); await fromSvg(inp, Q.title || name, r.svg, isActivity(source) ? pre : pre.concat(unclosed(Q)), true); continue; }
       else pre = ["PlantUML layout failed, built-in layout used: " + r.error];
     }
     const P = isActivity(source) ? parseActivity(source, HANGUL.test(source) ? "예" : "yes") : parse(source);
@@ -184,6 +186,10 @@ async function renderOne(inputs, opt = {}) {
     const warn = pre.concat(checks(d, tw, o.deck ? Infinity : slideSc));
     if (fill < FILL_MIN && o.size !== "grow" && !o.deck) warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the diagram is a wide band or tall column, so text gets small. Try 'left to right direction' (or remove it), or split the diagram.");
     if (d.emptyZones?.length) warn.push("not drawn: empty zone " + d.emptyZones.map(z => '"' + z + '"').join(", ") + ". Put a box in it or remove it.");
+    // 순서 그림에는 구역을 그리지 않는다(PlantUML 에서는 문법 오류)
+    if (P.seq && P.clusters.length) warn.push("not drawn: zone " + P.clusters.map(c => JSON.stringify(c.label || c.id)).join(", ") + ". A sequence diagram has no zones; the participants and messages in it are drawn.");
+    if (P.groups?.length) warn.push("not drawn: group " + P.groups.map(s => JSON.stringify(s)).join(", ") + ". The supported lines in it are drawn without its border and name.");
+    warn.push(...unclosed(P));
     if (P.open?.length) warn.push('frame without "end": ' + P.open.map(s => JSON.stringify(s)).join(", ") + ". It is drawn down to the last line.");
     if (d.undrawn?.length) warn.push("not drawn: arrow to or from a zone " + d.undrawn.join(", ") + ". Draw it to a box instead.");
     if (P.unknown.length) warn.push("ignored lines (unsupported syntax): " + P.unknown.slice(0, 5).map(s => JSON.stringify(s)).join(", ") + (P.unknown.length > 5 ? " ..." : ""));

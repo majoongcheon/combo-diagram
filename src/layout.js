@@ -13,7 +13,8 @@ const circ = t => { const m = t.match(/^(\d+)\.\s*(.*)$/); return m && +m[1] > 0
 
 export function seqDiagram(P, tw, rich) {
   const ids = [...P.order];
-  for (const e of P.edges) for (const x of [e.a, e.b]) if (!P.parts[x]) { P.parts[x] = { kind: "participant", name: x, sub: "" }; ids.push(x); }
+  // 선언하지 않은 참여자는 메시지나 note over 에 처음 나온 차례로 더한다(PlantUML 과 같다). 전에는 note 만 있는 참여자의 좌표가 NaN 이 되었다(PR #19 에 남긴 결함)
+  for (const s of P.steps) for (const x of s[0] === "msg" ? [P.edges[s[1]].a, P.edges[s[1]].b] : s[0] === "note" ? [s[1], s[2]] : []) if (!P.parts[x]) { P.parts[x] = { kind: "participant", name: x, sub: "" }; ids.push(x); }
   const idx = Object.fromEntries(ids.map((a, i) => [a, i]));
   const parts = ids.map(a => { const p = P.parts[a]; return [p.name, p.sub, p.kind === "actor" ? (roleKind(p, rich) === "user" ? "user" : "actor") : roleKind(p, rich)]; });
   const steps = [];

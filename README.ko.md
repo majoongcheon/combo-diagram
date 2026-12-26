@@ -122,7 +122,7 @@ node bin/cli.js a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT
 | 그림 | 알아보는 조건 | 주요 줄 |
 |---|---|---|
 | 순서 | `participant`, 또는 `alt` / `opt` / `loop` 같은 틀 낱말 | `A -> B : 1. text`, `A --> B`(응답), `alt / else / end`(`opt` · `loop` · `par` · `group` · `critical` · `break` 도 되고, 틀에 그 낱말이 나옴), `note over A, B : text` |
-| 유스케이스 · 구성 | 그 밖 | `actor`, `usecase`, `rectangle`, `database`, `rectangle "zone" as Z { … }`(`node` · `component` · `database` 도 됨, 구역 안에 구역을 둘 수 있고, `A --> Z` 는 구역 테두리에서 끝남), `A ..> B : <<include>>`, `left to right direction` |
+| 유스케이스 · 구성 | 그 밖 | `actor`, `usecase`, `rectangle`, `database`, `rectangle "zone" as Z { … }`(`package` · `folder` · `frame` · `cloud` · `storage` · `card` · `artifact` · `file` · `stack` · `hexagon` · `process` · `action` · `node` · `component` · `database` 도 됨, 구역 안에 구역을 둘 수 있고, `A --> Z` 는 구역 테두리에서 끝남), `A ..> B : <<include>>`, `left to right direction` |
 | 판정 흐름 | `:text;` 또는 `if (…)` | `:step;`, `if (question ?) then (no) … endif`, `:text; <<#EEEEEE>>` |
 
 ## 글꼴
@@ -206,13 +206,13 @@ combo-diagram 이 직접 배치하는 그림은 순서 · 유스케이스 · 구
 
 | | combo-diagram | PlantUML |
 |---|---|---|
-| 읽는 문법 | 일부만(`src/parse.js`): 선언 낱말 12개, `A -> B` 화살표, `alt / opt / note over`, `:step;` 과 `if / else / endif` | 그림 종류마다 문법 읽기가 따로 있음(class · 상태 · ERD · 활동 · 마인드맵 · 간트 · salt 등) |
+| 읽는 문법 | 일부만(`src/parse.js`): 선언 낱말 12개와 구역 낱말 12개, `A -> B` 화살표, `alt / opt / note over`, `:step;` 과 `if / else / endif` | 그림 종류마다 문법 읽기가 따로 있음(class · 상태 · ERD · 활동 · 마인드맵 · 간트 · salt 등) |
 | 배치 | 두 가지: 순서 그림은 글자 길이, 나머지는 Graphviz 에 「상자와 화살표」로만 | 그림마다 전용 배치: Graphviz 위에 class 칸 · 겹친 상태, 활동 그림 전용 엔진(되돌아가는 선 · 구획 칸 · fork / join 막대), 마인드맵 · 간트 엔진 |
 | 결과 | 고칠 수 있는 PowerPoint 도형 · 붙는 연결선 · 역할 색 · 검사 보고 | 그림 파일뿐(SVG / PNG), PowerPoint 에서 상자를 고칠 수 없음 |
 
 그래서 잘하는 일을 나눕니다: **배치는 PlantUML, 고칠 수 있는 도형 · 스타일 · 검사는 combo-diagram.**
 
-- combo-diagram 에 직접 더하면 비용이 다릅니다. `package {}` · `cloud` · 역방향 화살표는 문법만, class 속성 칸은 새 상자 모양, 활동 그림의 반복 · 칸 · fork 는 새 배치 엔진(= PlantUML 을 다시 만드는 일)이 필요합니다. SVG 를 읽으면 PlantUML 이 이미 한 일을 그대로 씁니다.
+- combo-diagram 에 직접 더하면 비용이 다릅니다. `{}` 없는 `cloud` 상자 · 역방향 화살표는 문법만, class 속성 칸은 새 상자 모양, 활동 그림의 반복 · 칸 · fork 는 새 배치 엔진(= PlantUML 을 다시 만드는 일)이 필요합니다. SVG 를 읽으면 PlantUML 이 이미 한 일을 그대로 씁니다.
 - combo-diagram 은 설치할 것 없이(Node 만) 그대로 둡니다. PlantUML 은 Java 가 필요해(JRE 포함 약 150 MB) 이 그림들이 필요한 사람만 설치합니다.
 - SVG 는 다른 PC(동료)에서 만들어도 됩니다. 슬라이드를 만드는 PC 에는 Java 가 없어도 됩니다. 아무것도 서버로 보내지 않습니다. 공개하면 안 되는 그림은 공개 온라인 서버가 아니라 내 PC 의 PlantUML 로 만드세요.
 - PlantUML SVG 는 class · 상태 · ERD · 유스케이스 · 구성 그림에서 상자(`entity`)와 화살표(`link`, 양 끝 상자 포함)를 표시해 두어 붙는 연결선으로 옮겨집니다. 활동 · 마인드맵 SVG 에는 이 표시가 없어 모양으로 상자를 찾고 선 끝을 상자 가장자리에 맞춥니다.
@@ -220,7 +220,7 @@ combo-diagram 이 직접 배치하는 그림은 순서 · 유스케이스 · 구
 ### combo-diagram 이 검사하는 것
 
 .puml 과 SVG 입력 모두 같습니다.
-- 슬라이드 면적의 0.55 미만인 채움 · 7pt 미만 글자 · 상자를 넘는 글(글꼴 파일로 잼) · 꼬리표 겹침 · 선 글 겹침 · 상자를 덮는 선 글 · 붙지 않은 선 · 읽지 못한 줄(지원하지 않는 문법, 짝이 없는 `end` · `else`) · `end` 가 없는 틀 · 그리지 않은 빈 구역과 화살표 · 글꼴에 없는 글자 · 근사 · 짐작 · 그림(`approximation` · `guessed` · `picture`, SVG 입력).
+- 슬라이드 면적의 0.55 미만인 채움 · 7pt 미만 글자 · 상자를 넘는 글(글꼴 파일로 잼) · 꼬리표 겹침 · 선 글 겹침 · 상자를 덮는 선 글 · 붙지 않은 선 · 읽지 못한 줄(지원하지 않는 문법, 짝이 없는 `end` · `else`) · `end` 가 없는 틀 · `}` 가 없는 구역 · 그리지 않은 빈 구역 · 순서 그림 안의 구역 · 묶음 · 화살표 · 글꼴에 없는 글자 · 근사 · 짐작 · 그림(`approximation` · `guessed` · `picture`, SVG 입력).
 - 검사하지 않는 것: 화살표 · 내용이 원본과 맞는지, 낱말로 고른 색이 맞는지 — PNG 를 한 번 보고 원본과 대조합니다.
 
 ### PlantUML 로 먼저 설계 (설정)
