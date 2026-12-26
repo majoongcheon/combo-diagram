@@ -347,7 +347,7 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 ## 시험한 것
 
-PR 마다 Linux · Windows 와 Node 20 · 22 에서(`.github/workflows/test.yml`), macOS 와 Node 22 에서(`.github/workflows/macos.yml`) `npm test` 를 돌립니다. GitHub 의 macOS 실행기는 부족할 때가 있어 Release 는 macOS 를 기다리지 않으며, 게시할 때 macOS 를 확인했는지 Release 설명에 적습니다.
+PR 마다 Linux · Windows 와 Node 20 · 22 에서(`.github/workflows/test.yml`) `npm test` 를 돌립니다. macOS 는 v0.9.1 까지 GitHub 실행기에서 통과했고, 그 뒤로는 판마다 시험하지 않습니다(`.github/workflows/macos.yml` 은 손으로만 돌림). macOS 에서 문제가 있으면 이슈로 알려 주세요.
 
 - **v0.9.1** (2026-12-26): 결함 14건을 고쳤습니다. 원본이나 이름이 같은 결과를 덮어쓰지 않고, 구역 안에 구역을 그리고 화살표를 구역에 붙이며, 순서 그림의 틀에 원래 낱말을 쓰고, 잘못된 입력은 멈추거나 OK 라고 하지 않고 알립니다. 결함마다 고치기 전에 실패하는 시험을 넣었습니다. Windows 11 Node 26 과 Linux 컨테이너 Node 20 · 22 에서 내장 배치 · PlantUML 없음 · PlantUML 배치로 `npm test`, 예시 SVG 6개는 v0.9.0 과 바이트까지 같음. PowerPoint 에서 직접 열어 보지는 않았습니다.
 - **v0.9.0** 다른 도구의 SVG (2026-12-25): Windows 11 Node 26 과 Linux 컨테이너 Node 22 에서 `npm test`. Graphviz · Mermaid(10.9 · 11.17 · 13.0) · draw.io · `abc:diagram` SVG 표본 38장을 그리고, PlantUML 그림 25개(내장 배치)는 v0.8.0 과 같고 SVG 입력 16개 중 14개가 같음(다른 2개는 그리는 순서만). PowerPoint 에서 열어 상자를 옮기면 선이 따라오고, 그룹을 한 번 풀어도 유지되고, 더한 연결점에 선을 다시 붙이고, 원 그래프 각도를 바꿀 수 있음을 확인.
