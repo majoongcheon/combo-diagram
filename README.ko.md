@@ -121,8 +121,8 @@ node bin/cli.js a.puml|a.svg [b.puml ...] --out DIR [--pptx FILE] [--header TEXT
 
 | 그림 | 알아보는 조건 | 주요 줄 |
 |---|---|---|
-| 순서 | `participant`, 또는 `alt` / `opt` / `loop` 같은 틀 낱말 | `A -> B : 1. text`, `A --> B`(응답), `alt / else / end`(`opt` · `loop` · `par` · `group` · `critical` · `break` 도 되고, 틀에 그 낱말이 나옴), `note over A, B : text` |
-| 유스케이스 · 구성 | 그 밖 | `actor`, `usecase`, `rectangle`, `database`, `rectangle "zone" as Z { … }`(`package` · `folder` · `frame` · `cloud` · `storage` · `card` · `artifact` · `file` · `stack` · `hexagon` · `process` · `action` · `node` · `component` · `database` 도 됨, 구역 안에 구역을 둘 수 있고, `A --> Z` 는 구역 테두리에서 끝남), `A ..> B : <<include>>`, `left to right direction` |
+| 순서 | `participant`, 또는 `alt` / `opt` / `loop` 같은 틀 낱말 | `A -> B : 1. text`, `A --> B`(응답), `A <-> B`(양쪽 화살표), `alt / else / end`(`opt` · `loop` · `par` · `group` · `critical` · `break` 도 되고, 틀에 그 낱말이 나옴. 안이 빈 틀은 첫 참여자 자리에 그리고, 참여자가 하나도 없으면 틀을 그리지 못함), `note over A, B : text` |
+| 유스케이스 · 구성 | 그 밖 | `actor`, `usecase`, `rectangle`, `database`, `rectangle "zone" as Z { … }`(`package` · `folder` · `frame` · `cloud` · `storage` · `card` · `artifact` · `file` · `stack` · `hexagon` · `process` · `action` · `node` · `component` · `database` 도 됨, 구역 안에 구역을 둘 수 있고, `A --> Z` 는 구역 테두리에서 끝남), `A ..> B : <<include>>`, `A <--> B`(양쪽 화살표), `left to right direction` |
 | 판정 흐름 | `:text;` 또는 `if (…)` | `:step;`, `if (question ?) then (no) … endif`, `:text; <<#EEEEEE>>` |
 
 ## 글꼴
@@ -195,7 +195,7 @@ JSON 예: `{ "ink": "#00143A", "link": "#1457A8", "accent": "#C2410C", "user_fil
 - 묶음째로 고르면 그림 전체를 옮기거나 글꼴 · 글자 크기를 한 번에 바꿀 수 있습니다.
 - 상자를 옮기려면 먼저 **그룹 해제를 한 번** 합니다. 그 뒤 상자를 끌면 딸린 글과 붙은 선이 함께 옵니다. 해제하지 않고 안을 끌면 도형 하나만 떨어져 나옵니다.
 - 선 가운데의 글과 구역 이름은 따로 놓인 글이라 따라오지 않습니다.
-- **SVG 입력에서 한 변에 선이 여럿 닿는 상자**는 안 보이는 밑받침(`Anchor …`, 연결점을 더한 도형)과 보이는 상자를 묶은 것입니다. 선은 밑받침에 붙어 있으니 묶음째 옮깁니다. 묶음 안의 상자만 끌면 상자가 선에서 떨어집니다(`Ctrl+Z`).
+- **SVG 입력에서 한 변에 선이 여럿 닿는 상자**는 안 보이는 밑받침(`Anchor …`, 연결점을 더한 도형)과 보이는 상자를 묶은 것입니다. 선은 밑받침에 붙어 있으니 묶음째 옮깁니다. 묶음 안의 상자만 끌면 상자가 선에서 떨어집니다(`Ctrl+Z`). PlantUML 배치에서 선이 붙은 구역도 같은 묶음입니다.
 - **원 그래프**(SVG 입력)는 조각이 PowerPoint 원형 도형이라 각도를 끌어 비율을 바꿀 수 있습니다. 퍼센트 글은 따로라 직접 고칩니다.
 
 ## PlantUML 배치와 SVG 입력
@@ -220,7 +220,7 @@ combo-diagram 이 직접 배치하는 그림은 순서 · 유스케이스 · 구
 ### combo-diagram 이 검사하는 것
 
 .puml 과 SVG 입력 모두 같습니다.
-- 슬라이드 면적의 0.55 미만인 채움 · 7pt 미만 글자 · 상자를 넘는 글(글꼴 파일로 잼) · 꼬리표 겹침 · 선 글 겹침 · 상자를 덮는 선 글 · 붙지 않은 선 · 읽지 못한 줄(지원하지 않는 문법, 짝이 없는 `end` · `else`) · `end` 가 없는 틀 · `}` 가 없는 구역 · 그리지 않은 빈 구역 · 순서 그림 안의 구역 · 묶음 · 화살표 · 글꼴에 없는 글자 · 근사 · 짐작 · 그림(`approximation` · `guessed` · `picture`, SVG 입력).
+- 슬라이드 면적의 0.55 미만인 채움 · 7pt 미만 글자 · 상자를 넘는 글(글꼴 파일로 잼) · 꼬리표 겹침 · 선 글 겹침 · 상자를 덮는 선 글 · 붙지 않은 선 · 읽지 못한 줄(지원하지 않는 문법, 짝이 없는 `end` · `else`) · `end` 가 없는 틀 · 참여자가 없는 틀 · `}` 가 없는 구역 · 그리지 않은 빈 구역 · 순서 그림 안의 구역 · 묶음 · 화살표 · 글꼴에 없는 글자 · 근사 · 짐작 · 그림(`approximation` · `guessed` · `picture`, SVG 입력).
 - 검사하지 않는 것: 화살표 · 내용이 원본과 맞는지, 낱말로 고른 색이 맞는지 — PNG 를 한 번 보고 원본과 대조합니다.
 
 ### PlantUML 로 먼저 설계 (설정)
@@ -237,7 +237,7 @@ combo-diagram 이 직접 배치하는 그림은 순서 · 유스케이스 · 구
 - 순서 그림은 내장 배치를 씁니다(모양이 같고 글자 간격을 맞춰 둠). 나머지는 모두 PlantUML 로 보내 PlantUML 문법을 다 쓸 수 있습니다(class · 상태 · package · 반복 · 구획 등).
 - PlantUML 을 찾는 순서: `PLANTUML_JAR` → `PLANTUML_HOME/plantuml.jar` → `%LOCALAPPDATA%/Programs/PlantUML/plantuml.jar` → `/usr/share/plantuml/plantuml.jar`, `/usr/share/java/plantuml.jar`(Linux 패키지) → `/opt/homebrew` 또는 `/usr/local` 의 `opt/plantuml/libexec/plantuml.jar`(macOS Homebrew) → PATH 의 `plantuml` 명령(Debian 의 1.2020 처럼 `-version` 이 0 이 아닌 코드로 끝나는 옛 판도 받음).
 - Java 를 찾는 순서: `JAVA` → jar 옆의 `jre/` → `JAVA_HOME` → PATH 의 `java`. Graphviz 는 `GRAPHVIZ_DOT`(Windows 는 기본 설치 경로도 봄).
-- PlantUML 이 없거나 오류를 내면 내장 배치로 그리고 보고에 까닭(PlantUML 오류 줄)을 적습니다. 보고 첫 줄에 판 번호와 어떤 배치를 썼는지 나옵니다(`combo-diagram 0.9.1 · layout: plantuml`).
+- PlantUML 이 없거나 오류를 내면 내장 배치로 그리고 보고에 까닭(PlantUML 오류 줄)을 적습니다. 보고 첫 줄에 판 번호와 어떤 배치를 썼는지 나옵니다(`combo-diagram 0.9.2 · layout: plantuml`).
 - PlantUML SVG 는 결과 옆에 `<이름>.plantuml.svg` 로 남깁니다. `title` 은 그림이 아니라 슬라이드 제목이 됩니다. .puml 에 준 색(`#FBEAE5`, `<<#EEEEEE>>`)은 combo 스타일로 옮깁니다.
 - PC 밖으로 아무것도 보내지 않습니다(PlantUML 은 PC 안에서 실행, 온라인 서버를 쓰지 않음).
 
@@ -349,6 +349,7 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 PR 마다 Linux · Windows 와 Node 20 · 22 에서(`.github/workflows/test.yml`) `npm test` 를 돌립니다. macOS 는 v0.9.1 까지 GitHub 실행기에서 통과했고, 그 뒤로는 판마다 시험하지 않습니다(`.github/workflows/macos.yml` 은 손으로만 돌림). macOS 에서 문제가 있으면 이슈로 알려 주세요.
 
+- **v0.9.2** (2026-12-26): 결함 7건을 고쳤습니다. 구역 안의 `package` · `folder` · `cloud` 등의 `{ }` 가 바깥 구역을 닫지 않고 자기 구역이 됩니다. 선언하지 않은 참여자의 `note over` 는 그 참여자를 그립니다. 순서 그림 안의 구역과 `}` 가 없는 구역은 이름을 알립니다. 참여자가 없는 순서 그림의 틀은 좌표가 NaN 인 그림을 만들지 않고 이름을 알리며, 안이 빈 틀도 그립니다. PlantUML 배치와 PlantUML SVG 입력에서 구역에 닿는 화살표는 화살촉이 있고 구역 테두리에서 끝나며 구역에 붙습니다(곧게 펴면 글이 선에서 멀어지는 화살표는 PlantUML 경로를 그대로 쓰고 붙이지 않으며, 보고에 알립니다). 양쪽 화살표(`A <--> B`)는 두 끝에 화살촉이 모두 있습니다(전에는 내장 배치가 선을 뺐고, PlantUML 배치와 SVG 입력은 하나만 남겼습니다). 결함마다 고치기 전에 실패하는 시험을 넣었습니다. Windows 11 Node 26 과 Linux 컨테이너 Node 20 · 22 에서 내장 배치 · PlantUML 없음 · PlantUML 배치로 `npm test`, 예시 SVG 6개는 v0.9.1 과 바이트까지 같음. PlantUML 1.2020(Debian)의 SVG 에는 구역과 화살표 표시가 없어 구역 테두리와 구역에 닿는 화살표를 알아보지 못합니다. 만든 pptx 를 PowerPoint 에서 열어 상자를 옮기고 저장했을 때, 붙은 선이 따라오고 양쪽 화살촉이 그대로인 것을 확인했습니다.
 - **v0.9.1** (2026-12-26): 결함 14건을 고쳤습니다. 원본이나 이름이 같은 결과를 덮어쓰지 않고, 구역 안에 구역을 그리고 화살표를 구역에 붙이며, 순서 그림의 틀에 원래 낱말을 쓰고, 잘못된 입력은 멈추거나 OK 라고 하지 않고 알립니다. 결함마다 고치기 전에 실패하는 시험을 넣었습니다. Windows 11 Node 26 과 Linux 컨테이너 Node 20 · 22 에서 내장 배치 · PlantUML 없음 · PlantUML 배치로 `npm test`, 예시 SVG 6개는 v0.9.0 과 바이트까지 같음. 만든 pptx 를 PowerPoint 에서 열어 그림이 제대로 그려진 것을 확인했습니다.
 - **v0.9.0** 다른 도구의 SVG (2026-12-25): Windows 11 Node 26 과 Linux 컨테이너 Node 22 에서 `npm test`. Graphviz · Mermaid(10.9 · 11.17 · 13.0) · draw.io · `abc:diagram` SVG 표본 38장을 그리고, PlantUML 그림 25개(내장 배치)는 v0.8.0 과 같고 SVG 입력 16개 중 14개가 같음(다른 2개는 그리는 순서만). PowerPoint 에서 열어 상자를 옮기면 선이 따라오고, 그룹을 한 번 풀어도 유지되고, 더한 연결점에 선을 다시 붙이고, 원 그래프 각도를 바꿀 수 있음을 확인.
 - **v0.9.0** 칸 상자 · 순서 그림 모양 (2026-12-25): SVG · PlantUML 배치 입력에서 내용 줄이 있는 칸 상자(class · ERD · 상태 · 객체)는 제목칸에만 색을 넣고, `abc:diagram` 순서 그림의 생명선에는 아래쪽에도 이름 상자를 그립니다. 시험 입력 59개 중 달라진 것은 이 두 종류의 14개입니다.

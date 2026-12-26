@@ -1,7 +1,7 @@
 // 구조에서의 위치: index.js 가 부른다. PlantUML 이 그린 SVG(-tsvg)를 읽어 D(그림 요소 목록)로 바꾼다. 배치는 PlantUML 것을 그대로 쓰고 색 · 상자는 combo 스타일로 다시 그린다.
 // 상자(entity) · 화살표(link) 묶음이 있는 그림(class · 상태 · ERD · 유스케이스 · 구성)은 묶음으로, 묶음이 없는 그림(활동 · 마인드맵 등)은 도형 모양으로 읽는다.
 import { D } from "./draw.js";
-import { connector } from "./layout.js";
+import { connector, clip } from "./layout.js";
 import { C, roleKind, fillKind, colorOf } from "./style.js";
 
 const ENT = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'" };
@@ -69,6 +69,9 @@ function textOf(e, tw) {
   return { t, size, x: x0, y, w, cx: x0 + w / 2, cy: y - size * 0.35, bold: /bold|[6-9]00/.test(e.a["font-weight"] || "") };
 }
 function flatten(el, out = []) { for (const k of el.kids) { if (k.tag === "g" || k.tag === "a") flatten(k, out); else out.push(k); } return out; }
+// 선 끝 도형의 모양: 점 셋 = 세모, 넷 = 오목하면 화살촉 · 볼록하면 마름모. 양쪽 화살표는 두 끝이 다를 수 있어(B *--> D) 선의 종류가 아니라 도형을 본다
+const headKind = p => { const u = p.filter((q, i) => !p.slice(0, i).some(r => dist(q, r) < 0.05)), n = u.length, s = u.map((q, i) => { const a = u[(i + 1) % n], b = u[(i + 2) % n]; return (a[0] - q[0]) * (b[1] - a[1]) - (a[1] - q[1]) * (b[0] - a[0]) > 0; });
+  return n === 3 ? (p.hollow ? "otri" : "tri") : n === 4 && s.every(v => v === s[0]) ? (p.hollow ? "odiamond" : "diamond") : "tri"; };
 const tip = pts => { const c = [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length]; let best = pts[0]; for (const p of pts) if (dist(p, c) > dist(best, c)) best = p; return { tip: best, base: c }; };
 const axis = pts => pts.every((p, i) => !i || Math.abs(p[0] - pts[i - 1][0]) < 0.6 || Math.abs(p[1] - pts[i - 1][1]) < 0.6);
 
@@ -83,6 +86,26 @@ function cardinality(lines, circles) {
 }
 export const QTY = /^(?:\d+|[*nNmM])(?:\s*\.\.\s*(?:\d+|[*nNmM]))?$/;   // "1" -- "0..*" 로 직접 적은 관계 수
 const rectHit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const rim = r => [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h], [r.x, r.y]];   // 테두리를 한 바퀴 도는 점
+// 구역에 닿는 선(v0.9.2): PlantUML 은 구역 쪽 끝을 화살촉 길이만큼 되돌려 끝내거나(선이 거꾸로 꺾인다), 구역 안의 상자와 잇는 선은 이름 아래의 점에서 끝낸다.
+//  끝의 되돌아간 점을 빼고 화살촉 끝까지 잇는다. 밖에서 구역 안까지 들어온 선(package 는 이름표 아래의 몸통에서 끝난다)은 처음 만나는 테두리에서 자르고,
+//  나머지는 가장 가까운 변까지 잇는다. 그 사이에 상자 · 구역 이름(block)이 있으면 다른 변을 고른다
+function zoneEnds(pts, ends, heads, block) {
+  for (const k of [0, 1]) {
+    let p = k ? [...pts] : [...pts].reverse(), last = p[p.length - 1]; const h = heads.find(q => { const c = tip(q).base; return dist(c, last) < dist(c, p[0]); });
+    let to = h ? h[0] : last;   // PlantUML 화살촉 다각형의 첫 점이 뾰족한 끝이다
+    const { r, zone } = ends[k];
+    const cp = zone ? clip(p, r, true) : p;
+    if (cp !== p) { p = cp; last = to = p[p.length - 1]; }
+    else if (zone) {
+      const [x, y] = [Math.max(r.x, Math.min(r.x + r.w, to[0])), Math.max(r.y, Math.min(r.y + r.h, to[1]))], c = [[x, r.y], [r.x, y], [x, r.y + r.h], [r.x + r.w, y]].sort((a, b) => dist(a, to) - dist(b, to));
+      to = c.find(q => dist(q, to) <= 6 || !block.some(b => pathHit([to, q], b))) || c[0];
+    }
+    const cut = Math.max(dist(last, to), ...(h || []).map(q => dist(q, h[0]))) + 0.5; while (p.length > 1 && dist(p[p.length - 1], to) < cut) p.pop();
+    p.push(to); pts = k ? p : p.reverse();
+  }
+  return pts;
+}
 const pathHit = (pts, r) => pts.slice(1).some((q, i) => { const p = pts[i], k = Math.max(1, Math.ceil(dist(p, q) / 2)); for (let j = 0; j <= k; j++) if (inside([p[0] + (q[0] - p[0]) * j / k, p[1] + (q[1] - p[1]) * j / k], r)) return true; return false; });
 
 const DEF = ["#f1f1f1", "#fefece", "#ffffff", "#fff", "#e2e2f0", "#181818", "#222222", "#222", "#555555", "#555"];   // PlantUML 기본색
@@ -106,7 +129,7 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
     const els = flatten(g); els.forEach(e => used.add(e));
     const shape = els.filter(e => ["rect", "polygon", "path"].includes(e.tag)).map(e => [e, geo(e)]).sort((a, b) => area(b[1]) - area(a[1]))[0];
     if (!shape) continue; const r = shape[1], ts = texts(els), st = ts.filter(t => /^«.*»$/.test(t.t)), nm = ts.filter(t => !st.includes(t));
-    zones.push({ ...r, label: [...nm, ...st].map(t => t.t).join(" ") });
+    zones.push({ ...r, id: g.a.id, label: [...nm, ...st].map(t => t.t).join(" ") });
   }
   for (const g of groups.filter(g => /\b(entity|start_entity|end_entity)\b/.test(g.a.class))) {
     const els = flatten(g); els.forEach(e => used.add(e));
@@ -144,17 +167,25 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
     const els = flatten(g); els.forEach(e => used.add(e));
     const paths = els.filter(e => e.tag === "path" || e.tag === "line" || e.tag === "polyline").map(e => ({ e, pts: ptsOf(e), closed: e.tag === "path" && pathPts(e.a.d || "").closed }));
     const route = paths.filter(p => !p.closed).sort((a, b) => b.pts.length - a.pts.length)[0];
-    const polys = els.filter(e => e.tag === "polygon").map(e => ptsOf(e)).concat(paths.filter(p => p.closed).map(p => p.pts));
+    const polys = els.filter(e => e.tag === "polygon").map(e => Object.assign(ptsOf(e), { hollow: noFill(e) })).concat(paths.filter(p => p.closed).map(p => Object.assign(p.pts, { hollow: noFill(p.e) })));
     const A = g.a["data-entity-1"], B = g.a["data-entity-2"], lt = (g.a["data-link-type"] || "").toLowerCase();
     if (!route) continue;
     let pts = route.pts; const dash = /dash/.test(route.e.a.style || "") || !!route.e.a["stroke-dasharray"];
     // 화살촉이 어느 끝에 있는지: 화살촉 모양의 가운데가 가까운 상자
-    let a = A, b = B; const ra = boxes[A], rb = boxes[B];
-    if (ra && rb && dist(pts[0], [rb.x + rb.w / 2, rb.y + rb.h / 2]) < dist(pts[0], [ra.x + ra.w / 2, ra.y + ra.h / 2])) pts = [...pts].reverse();
-    let headAt = null; for (const p of polys) { const c = tip(p).base; if (ra && rb) { const da = Math.min(dist(c, pts[0]), polyDist(c, [[ra.x, ra.y], [ra.x + ra.w, ra.y], [ra.x + ra.w, ra.y + ra.h], [ra.x, ra.y + ra.h], [ra.x, ra.y]])), db = Math.min(dist(c, pts[pts.length - 1]), polyDist(c, [[rb.x, rb.y], [rb.x + rb.w, rb.y], [rb.x + rb.w, rb.y + rb.h], [rb.x, rb.y + rb.h], [rb.x, rb.y]])); headAt = headAt || (db <= da ? "b" : "a"); } }
+    // 구역(cluster)이 끝인 선: 전에는 상자만 찾아서 화살촉이 빠지고 구역에 붙지 않았다(v0.9.2). 구역은 커서 가운데가 아니라 테두리까지의 거리로 견준다
+    const zoneOf = id => id && !boxes[id] ? zones.find(z => z.id === id) : null, za = zoneOf(A), zb = zoneOf(B);
+    let a = A, b = B; const ra = boxes[A] || za, rb = boxes[B] || zb, toZone = ra && rb && (za || zb), far = r => toZone ? polyDist(pts[0], rim(r)) : dist(pts[0], [r.x + r.w / 2, r.y + r.h / 2]);
+    if (ra && rb && far(rb) < far(ra)) pts = [...pts].reverse();
+    let headAt = null; for (const p of polys) { const c = tip(p).base; if (ra && rb) { const da = Math.min(dist(c, pts[0]), polyDist(c, rim(ra))), db = Math.min(dist(c, pts[pts.length - 1]), polyDist(c, rim(rb))); headAt = headAt || (db <= da ? "b" : "a"); p.at = db <= da ? "b" : "a"; if (A === B) p.at = dist(c, pts[pts.length - 1]) <= dist(c, pts[0]) ? "b" : "a"; } }
     const kind = /extension|implement/.test(lt) ? "otri" : /composition/.test(lt) ? "diamond" : /aggregation/.test(lt) ? "odiamond" : "tri";
+    // 양 끝에 모양이 있으면(v0.9.2) 적힌 방향 그대로 두고 둘 다 그린다. 전에는 첫 모양 하나만 남겼다
+    const [pa, pb] = ["a", "b"].map(k => polys.find(p => p.at === k)), both = pa && pb, head = both ? headKind(pb) : kind, start = both ? headKind(pa) : null; if (both) headAt = "b";
     if (headAt === "a") { [a, b] = [b, a]; pts = [...pts].reverse(); }
-    if (kind[0] === "o") note.add("hollow arrowheads (inheritance · aggregation) are drawn filled in PowerPoint");
+    // 양쪽 화살표의 PlantUML 경로는 모양 길이만큼 양 끝이 모자란다 → 뾰족한 끝(다각형의 첫 점)까지 잇는다. 안 이으면 짧은 선의 두 모양이 겹친다
+    //  막대 사람의 상자는 그림보다 6px 넓게 그리므로 뾰족한 끝이 상자 안이면 잇지 않는다
+    const out = (p, r) => r && !inside(p, r, -1); if (both && !toZone) pts = [...(out(pa[0], boxes[a]) ? [pa[0]] : []), ...pts, ...(out(pb[0], boxes[b]) ? [pb[0]] : [])];
+    if (toZone) pts = zoneEnds(pts, [a, b].map(id => ({ r: id === A ? ra : rb, zone: !boxes[id] })), polys, Object.keys(boxes).filter(k => k !== A && k !== B).map(k => boxes[k]).concat([za, zb].filter(z => z && z.label).map(z => ({ x: z.x + 8, y: z.y + 4, w: tw(z.label, 12), h: 16 }))));   // 구역 이름은 finish() 가 그리는 자리로 본다
+    if (head[0] === "o" || start?.[0] === "o") note.add("hollow arrowheads (inheritance · aggregation) are drawn filled in PowerPoint");
     // 선 끝의 관계 수: 직접 적은 글("1" -- "N")이 먼저, 없으면 까마귀발 모양에서 읽는다
     const qa = [null, null], tl = texts(els), at = p => dist(p, pts[0]) <= dist(p, pts[pts.length - 1]) ? 0 : 1, tail = k => k ? pts[pts.length - 1] : pts[0];
     for (const t of tl) { const k = at([t.cx, t.cy]); if (QTY.test(t.t) && !qa[k] && boxes[k ? b : a] && dist([t.cx, t.cy], tail(k)) < 45) { qa[k] = t.t; t.qty = true; } }
@@ -166,7 +197,7 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
       // PlantUML 은 모양 자리만큼 선을 짧게 끝낸다 → 상자 테두리까지 잇는다
       const p = tail(k), n = [Math.max(R.x, Math.min(R.x + R.w, p[0])), Math.max(R.y, Math.min(R.y + R.h, p[1]))]; pts = k ? [...pts, n] : [n, ...pts];
     }
-    lines.push({ a, b, pts, head: headAt ? kind : null, dash, col: strokeOf(route.e), qty: qa });
+    lines.push({ a, b, pts, head: headAt ? head : null, tail: start, dash, col: strokeOf(route.e), qty: qa, texts: toZone ? tl.filter(t => !t.qty) : null });
     for (const t of tl) if (!t.qty) labels.push({ ...t, link: true });
   }
 
@@ -226,10 +257,11 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
   for (const ch of chains) {
     const A0 = boxAt(ch[0]), B0 = boxAt(ch[ch.length - 1]);
     // 화살촉: 끝에 닿은 것, 선 중간에 있는 것
-    let dir = 0, endTip = false; for (const h of heads) { const { tip: tp, base } = tip(h); if (polyDist(tp, ch) > 2 && polyDist(base, ch) > 2) continue; h.used = true;
-      if (dist(tp, ch[ch.length - 1]) < 3) { dir = 1; endTip = true; } else if (dist(tp, ch[0]) < 3) { dir = -1; endTip = true; } else { let best = 0, bd = Infinity; for (let i = 0; i + 1 < ch.length; i++) { const dd = segDist(tp, ch[i], ch[i + 1]); if (dd < bd) { bd = dd; best = i; } } const v = [ch[best + 1][0] - ch[best][0], ch[best + 1][1] - ch[best][1]], w = [tp[0] - base[0], tp[1] - base[1]]; dir = v[0] * w[0] + v[1] * w[1] >= 0 ? 1 : -1; freeHeads.push(h); h.mid = true; } }
+    let dir = 0, endTip = false; const ends = [false, false]; for (const h of heads) { const { tip: tp, base } = tip(h); if (polyDist(tp, ch) > 2 && polyDist(base, ch) > 2) continue; h.used = true;
+      if (dist(tp, ch[ch.length - 1]) < 3) { dir = 1; endTip = ends[1] = true; } else if (dist(tp, ch[0]) < 3) { dir = -1; endTip = ends[0] = true; } else { let best = 0, bd = Infinity; for (let i = 0; i + 1 < ch.length; i++) { const dd = segDist(tp, ch[i], ch[i + 1]); if (dd < bd) { bd = dd; best = i; } } const v = [ch[best + 1][0] - ch[best][0], ch[best + 1][1] - ch[best][1]], w = [tp[0] - base[0], tp[1] - base[1]]; dir = v[0] * w[0] + v[1] * w[1] >= 0 ? 1 : -1; freeHeads.push(h); h.mid = true; } }
+    const both = ends[0] && ends[1]; if (both) dir = 1;
     const pts = dir < 0 ? [...ch].reverse() : ch, a = dir < 0 ? B0 : A0, b = dir < 0 ? A0 : B0;
-    lines.push({ a, b, pts, head: endTip ? "tri" : null, dash: false, flat: true });
+    lines.push({ a, b, pts, head: endTip ? "tri" : null, tail: both ? "tri" : null, dash: false, flat: true });
   }
   for (const h of heads) if (!h.used || h.mid) d.poly(h, C.MUTED);
 
@@ -238,7 +270,7 @@ export function fromPlantumlSvg(src, tw, rich, opt = {}) {
 
 // 그리기: 구역 → 선 → 글. 상자는 부르는 쪽이 이미 d 에 넣었다. 다른 도구의 SVG(svg-import.js)도 이 함수로 그린다
 export function finish({ d, boxes, kinds, zones, lines, labels, note, tw, rich, opt, W, H, type }) {
-  zones.sort((a, b) => area(b) - area(a)).map((z, i) => [z, i]).reverse().forEach(([z, i]) => { d.ops.unshift({ k: "zone", x: z.x, y: z.y, w: z.w, h: z.h, label: "", tone: rich ? i : null }); if (z.label) labels.push({ t: z.label, x: z.x + 8, y: z.y + 16, size: 12, bold: true, anchor: "start" }); });
+  zones.sort((a, b) => area(b) - area(a)).map((z, i) => [z, i]).reverse().forEach(([z, i]) => { d.ops.unshift({ k: "zone", id: z.id ?? null, x: z.x, y: z.y, w: z.w, h: z.h, label: "", tone: rich ? i : null }); if (z.label) labels.push({ t: z.label, x: z.x + 8, y: z.y + 16, size: 12, bold: true, anchor: "start" }); });
   let glued = 0; const drawn = [];
   // 같은 두 상자를 잇는 선이 둘 이상이면(왕복 등) 붙는 연결선이 겹치므로 PlantUML 경로를 그대로 쓴다
   const pair = L => [L.a, L.b].sort().join("|"), cnt = {}; for (const L of lines) if (L.a && L.b) cnt[pair(L)] = (cnt[pair(L)] || 0) + 1;
@@ -263,22 +295,30 @@ export function finish({ d, boxes, kinds, zones, lines, labels, note, tw, rich, 
     }
   }
   const pin = (R, p) => (p ? { ...R, at: { [p.side]: p.t } } : R);
+  // 선의 끝이 구역이면 구역을 상자처럼 본다(v0.9.2). 구역은 넓으므로 변의 가운데가 아니라 PlantUML 이 닿은 자리에 붙인다(모서리에서 8px 안쪽)
+  const zoneEnd = (id, p) => { const z = id != null && zones.find(z => z.id === id); if (!z) return undefined;
+    const t = (v, o, len) => { const m = Math.min(8, len / 2), q = Math.max(m, Math.min(len - m, v - o)); return Math.abs(q - len / 2) < 1 ? undefined : q / len; }, tx = t(p[0], z.x, z.w), ty = t(p[1], z.y, z.h); return { ...z, at: [tx, ty, tx, ty] }; };
   // 쓴 연결점을 상자에 적고 그 번호(0~3 은 네 변의 가운데)를 돌려준다
   const port = (id, R, side) => {
     const t = R.at?.[side]; if (t == null) return side;
     const op = d.ops.find(o => o.id === id), p = [[t, 0], [0, t], [t, 1], [1, t]][side], S = (op.sites ||= []);
     let i = S.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.005); if (i < 0) i = S.push(p) - 1; return 4 + i;
   };
+  // 구역에 닿는 선(v0.9.2): 곧게 편 연결선이 선 글에서 멀어지면(글은 PlantUML 자리에 남는다) PlantUML 경로를 그대로 쓴다. 10px 는 12px 안에 두려고 글 폭을 잰 차이만큼 뺀 값.
+  //  여러 줄 글의 먼 줄처럼 PlantUML 경로에서도 떨어진 글은 그보다 2px 넘게 더 멀어질 때만
+  const textBox = t => ({ x: t.x ?? t.cx, y: t.y - t.size, w: t.w || tw(t.t, t.size), h: t.size * 1.3 });
+  const textGap = (pts, r) => Math.min(...pts.slice(1).flatMap((q, i) => { const p = pts[i], k = Math.max(1, Math.ceil(dist(p, q) / 2)); return Array.from({ length: k + 1 }, (_, j) => { const x = p[0] + (q[0] - p[0]) * j / k, y = p[1] + (q[1] - p[1]) * j / k; return Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h)); }); }));
   for (const L of lines) {
-    const lc = L.col && !DEF.includes(L.col.toLowerCase()) ? colorOf(L.col, C.MUTED) : null, c = lc || (rich && kinds[L.a] === "user" ? C.LINK : C.MUTED), width = L.dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.3), A = pin(boxes[L.a], at.get(L)?.[0]), B = pin(boxes[L.b], at.get(L)?.[1]);
+    const lc = L.col && !DEF.includes(L.col.toLowerCase()) ? colorOf(L.col, C.MUTED) : null, c = lc || (rich && kinds[L.a] === "user" ? C.LINK : C.MUTED), width = L.dash ? (c === C.ACC ? 1.6 : 1.1) : (c === C.ACC ? 2.2 : 1.3), A = boxes[L.a] ? pin(boxes[L.a], at.get(L)?.[0]) : zoneEnd(L.a, L.pts[0]), B = boxes[L.b] ? pin(boxes[L.b], at.get(L)?.[1]) : zoneEnd(L.b, L.pts[L.pts.length - 1]);
     const others = Object.entries(boxes).filter(([k]) => k !== L.a && k !== L.b).map(([, r]) => r);
     let cn = opt.lines !== "route" && A && B && L.a !== L.b && cnt[pair(L)] === 1 ? connector(A, B, L.pts, axis(L.pts) ? "ortho" : "spline", others) : null;
     if (cn && selfCross(cn.pts, A, B, cn.S, cn.E)) cn = null;
-    if (cn) { d.line(cn.pts, c, { dash: L.dash, width, arrow: !!L.head, head: L.head, conn: { a: L.a, b: L.b, sa: port(L.a, A, cn.sa), sb: port(L.b, B, cn.sb), S: cn.S, E: cn.E, orient: cn.orient, type: cn.type, adj: cn.adj } }); glued++; drawn.push([L, cn.pts]); }
-    else { d.line(L.pts, L.flat && !A && !B && !L.head ? C.GRID : c, { dash: L.dash, width, arrow: !!L.head, head: L.head }); if (A || B || L.known) d.routes++; drawn.push([L, L.pts]); }
+    if (cn && (L.texts || []).some(t => { const r = textBox(t); return textGap(cn.pts, r) > Math.max(10, textGap(L.pts, r) + 2); })) { cn = null; d.farText = true; }
+    if (cn) { d.line(cn.pts, c, { dash: L.dash, width, arrow: !!L.head, head: L.head, tail: L.tail, conn: { a: L.a, b: L.b, sa: port(L.a, A, cn.sa), sb: port(L.b, B, cn.sb), S: cn.S, E: cn.E, orient: cn.orient, type: cn.type, adj: cn.adj } }); glued++; drawn.push([L, cn.pts]); }
+    else { d.line(L.pts, L.flat && !A && !B && !L.head ? C.GRID : c, { dash: L.dash, width, arrow: !!L.head, head: L.head, tail: L.tail }); if (A || B || L.known) d.routes++; drawn.push([L, L.pts]); }
   }
   // 관계 수를 선 끝 옆, 상자 바로 밖에 둔다. 상자 · 다른 글 · 선과 가장 덜 겹치는 자리를 고르고, 상자에 딸린 글(ends)로 넘겨 상자와 함께 옮겨지게 한다
-  const textBox = t => ({ x: t.x ?? t.cx, y: t.y - t.size, w: t.w || tw(t.t, t.size), h: t.size * 1.3 }), taken2 = labels.map(textBox), QS = 12;
+  const taken2 = labels.map(textBox), QS = 12;
   for (const [L, pts] of drawn) for (const k of [0, 1]) {
     const t = L.qty && L.qty[k], id = k ? L.b : L.a, R = boxes[id], op = t && d.ops.find(o => o.id === id); if (!op) continue;
     const [x, y] = k ? pts[pts.length - 1] : pts[0], w = tw(t, QS) + 4, h = 15, gap = [y - R.y, x - R.x, R.y + R.h - y, R.x + R.w - x].map(Math.abs), sd = gap.indexOf(Math.min(...gap)), c = [];

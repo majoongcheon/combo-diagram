@@ -3,7 +3,8 @@
 // 이름 · 별칭은 한글 등 모든 글자를 받는다(\w 는 영문뿐이라 `고객 --> 주문서버` 를 버렸다, 2026-12-19)
 // 따옴표 없는 이름은 { 로 끝나지 않는다(`rectangle {` · `rectangle P{` 의 { 를 이름으로 읽으면 그 } 가 바깥 구역을 닫는다)
 const DECL = /^(actor|participant|usecase|rectangle|component|node|database|boundary|control|entity|collections|queue|package|folder|frame|cloud|storage|card|artifact|file|stack|hexagon|process|action)\s+(?:"([^"]+)"|(\S*[^\s{]))(?:\s+as\s+([\p{L}\p{N}_]+))?\s*(#[0-9A-Fa-f]{6}|#\w+)?\s*(\{)?\s*$/u;
-const ARROW = /^([\p{L}\p{N}_]+)\s*([-.]+)(?:\[(#[0-9A-Fa-f]{6})\])?([-.]*)>\s*([\p{L}\p{N}_]+)\s*(?::\s*(.*))?$/u;
+// 앞의 < 는 양쪽 화살표(A <--> B, v0.9.2)
+const ARROW = /^([\p{L}\p{N}_]+)\s*(<)?([-.]+)(?:\[(#[0-9A-Fa-f]{6})\])?([-.]*)>\s*([\p{L}\p{N}_]+)\s*(?::\s*(.*))?$/u;
 // { } 를 붙이면 구역(묶음)이 되는 낱말. GROUPS 는 { } 가 있을 때만 읽는다(PR #19 에 남긴 결함: package { } 의 } 가 바깥 구역을 닫았다)
 const GROUPS = new Set(["package", "folder", "frame", "cloud", "storage", "card", "artifact", "file", "stack", "hexagon", "process", "action"]);
 const ZONES = new Set(["rectangle", "node", "component", "database", ...GROUPS]);
@@ -52,9 +53,9 @@ export function parse(src) {
     if (l === "end") { P.steps.push(["end"]); P.open.pop(); continue; }
     if ((m = l.match(/^note\s+over\s+([\p{L}\p{N}_]+)\s*(?:,\s*([\p{L}\p{N}_]+))?\s*:\s*(.*)$/u))) { P.steps.push(["note", m[1], m[2] || m[1], flat(m[3])]); continue; }
     if ((m = l.match(ARROW))) {
-      const [, a, d1, col, d2, b, t] = m; const s = d1 + d2;
+      const [, a, lt, d1, col, d2, b, t] = m; const s = d1 + d2;
       // 순서 그림은 -- 가 응답(점선), 유스케이스 · 구성 그림은 . 이 점선
-      P.edges.push({ a, b, t: flat(t || ""), dashSeq: s.includes("--") || s.includes("."), dashGraph: s.includes("."), col: col || null });
+      P.edges.push({ a, b, t: flat(t || ""), dashSeq: s.includes("--") || s.includes("."), dashGraph: s.includes("."), col: col || null, both: !!lt });
       P.steps.push(["msg", P.edges.length - 1]); continue;
     }
     // 모르는 묶음(together · 이름 없는 rectangle · <<꼬리표>> 가 붙은 package 등): 테두리는 그리지 않고 자기 } 까지만 닫는다

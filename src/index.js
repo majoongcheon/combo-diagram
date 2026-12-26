@@ -46,7 +46,7 @@ function checks(d, tw, scale) {
   }
   // 줄바꿈 표시가 글자로 남았는지(상자 · 선 글 · 메모 모두). 2026-12-23: 판정 그림에서 그대로 찍혔는데 보고에 나오지 않았다
   for (const o of d.ops) for (const t of [o.title, o.sub, o.t, o.tab, ...(o.lines || []), ...(o.rows || []).map(r => r.t)]) if (t && t.includes("\\n")) out.push('literal "\\n" left in the text: "' + t + '".');
-  if (d.routes) out.push(d.routes + (d.imported ? " line(s) kept as " + (d.from ? "original" : "PlantUML") + " paths (round trips, loops, or a glued connector would cross a box)" : " line(s) kept as free paths (a glued connector would cross another box)") + "; they will not follow boxes you move in PowerPoint.");
+  if (d.routes) out.push(d.routes + (d.imported ? " line(s) kept as " + (d.from ? "original" : "PlantUML") + " paths (round trips, loops, or a glued connector would cross a box" + (d.farText ? " or leave its label behind" : "") + ")" : " line(s) kept as free paths (a glued connector would cross another box)") + "; they will not follow boxes you move in PowerPoint.");
   return [...new Set(out)];
 }
 
@@ -186,11 +186,12 @@ async function renderOne(inputs, opt = {}) {
     const warn = pre.concat(checks(d, tw, o.deck ? Infinity : slideSc));
     if (fill < FILL_MIN && o.size !== "grow" && !o.deck) warn.unshift("low fill " + fill.toFixed(2) + " (< " + FILL_MIN + "): the diagram is a wide band or tall column, so text gets small. Try 'left to right direction' (or remove it), or split the diagram.");
     if (d.emptyZones?.length) warn.push("not drawn: empty zone " + d.emptyZones.map(z => '"' + z + '"').join(", ") + ". Put a box in it or remove it.");
+    if (d.noFrames) warn.push("not drawn: frame " + d.noFrames.map(s => JSON.stringify(s)).join(", ") + ". There is no participant to draw it around. Declare the participants before it.");
     // 순서 그림에는 구역을 그리지 않는다(PlantUML 에서는 문법 오류)
     if (P.seq && P.clusters.length) warn.push("not drawn: zone " + P.clusters.map(c => JSON.stringify(c.label || c.id)).join(", ") + ". A sequence diagram has no zones; the participants and messages in it are drawn.");
     if (P.groups?.length) warn.push("not drawn: group " + P.groups.map(s => JSON.stringify(s)).join(", ") + ". The supported lines in it are drawn without its border and name.");
     warn.push(...unclosed(P));
-    if (P.open?.length) warn.push('frame without "end": ' + P.open.map(s => JSON.stringify(s)).join(", ") + ". It is drawn down to the last line.");
+    if (P.open?.length) warn.push('frame without "end": ' + P.open.map(s => JSON.stringify(s)).join(", ") + "." + (d.noFrames ? "" : " It is drawn down to the last line."));
     if (d.undrawn?.length) warn.push("not drawn: arrow to or from a zone " + d.undrawn.join(", ") + ". Draw it to a box instead.");
     if (P.unknown.length) warn.push("ignored lines (unsupported syntax): " + P.unknown.slice(0, 5).map(s => JSON.stringify(s)).join(", ") + (P.unknown.length > 5 ? " ..." : ""));
     report.push("[" + name + "] " + (P.seq ? "sequence" : "graph") + " " + Math.round(d.w) + "x" + Math.round(d.h) + "px, fill " + fill.toFixed(2) + ", scale " + slideSc.toFixed(2) + " pt/px" + (warn.length ? "" : " - OK"));

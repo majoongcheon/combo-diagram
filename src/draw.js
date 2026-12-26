@@ -30,14 +30,17 @@ export class D {
   card(id, x, y, w, h, title, rows, seps, kind = "", size = 13, head = null) { this.ops.push({ k: "card", id, x, y, w, h, title, rows, seps, kind, size, head }); }
   solid(id, x, y, w, h, shape = "oval", ring = false) { this.ops.push({ k: "solid", id, x, y, w, h, shape, ring }); }
   poly(pts, color = C.MUTED) { this.ops.push({ k: "poly", pts, color }); }
-  line(pts, color = C.MUTED, o = {}) { this.ops.push({ k: "line", pts, color, dash: !!o.dash, arrow: o.arrow !== false, head: o.head || null, width: o.width || 1.3, conn: o.conn || null }); }
+  line(pts, color = C.MUTED, o = {}) { this.ops.push({ k: "line", pts, color, dash: !!o.dash, arrow: o.arrow !== false, head: o.head || null, tail: o.tail || null, width: o.width || 1.3, conn: o.conn || null }); }
   label(x, y, t, color = C.MUTED, size = 11, anchor = "middle", mask = true, bold = false) { this.ops.push({ k: "label", x, y, t, color, size, anchor, mask, bold }); }
   frame(x, y, w, h, tab, tabW = 40) { this.ops.push({ k: "frame", x, y, w, h, tab, tabW }); }
   bar(x, y, w, h, t) { this.ops.push({ k: "bar", x, y, w, h, t }); }
   svg(font, tw) {
     const F = esc(font); const o = ['<svg viewBox="0 0 ' + f2(this.w) + " " + f2(this.h) + '" xmlns="http://www.w3.org/2000/svg">',
       "<defs>" + [C.MUTED, C.ACC, C.LINK, C.INK].map(c => '<marker id="a' + c.slice(1) + '" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="' + c + '"/></marker>').join("") +
-        (this.ops.some(op => op.head && op.head !== "tri") ? ['<marker id="otri" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto"><polygon points="1 1, 11 5, 1 9" fill="#FFFFFF" stroke="' + C.MUTED + '"/></marker>', '<marker id="diamond" markerWidth="14" markerHeight="8" refX="13" refY="4" orient="auto"><polygon points="1 4, 7 1, 13 4, 7 7" fill="' + C.MUTED + '"/></marker>', '<marker id="odiamond" markerWidth="14" markerHeight="8" refX="13" refY="4" orient="auto"><polygon points="1 4, 7 1, 13 4, 7 7" fill="#FFFFFF" stroke="' + C.MUTED + '"/></marker>'].join("") : "") + "</defs>",
+        (this.ops.some(op => op.head && op.head !== "tri") ? ['<marker id="otri" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto"><polygon points="1 1, 11 5, 1 9" fill="#FFFFFF" stroke="' + C.MUTED + '"/></marker>', '<marker id="diamond" markerWidth="14" markerHeight="8" refX="13" refY="4" orient="auto"><polygon points="1 4, 7 1, 13 4, 7 7" fill="' + C.MUTED + '"/></marker>', '<marker id="odiamond" markerWidth="14" markerHeight="8" refX="13" refY="4" orient="auto"><polygon points="1 4, 7 1, 13 4, 7 7" fill="#FFFFFF" stroke="' + C.MUTED + '"/></marker>'].join("") : "") +
+        // 시작 끝의 모양(양쪽 화살표, v0.9.2): 끝 쪽 모양을 좌우로 뒤집은 것. 쓰는 그림에만 넣는다
+        (this.ops.some(op => op.tail) ? [C.MUTED, C.ACC, C.LINK, C.INK].map(c => '<marker id="s' + c.slice(1) + '" markerWidth="8" markerHeight="6" refX="1" refY="3" orient="auto"><polygon points="8 0, 0 3, 8 6" fill="' + c + '"/></marker>').join("") + '<marker id="sotri" markerWidth="12" markerHeight="10" refX="1" refY="5" orient="auto"><polygon points="11 1, 1 5, 11 9" fill="#FFFFFF" stroke="' + C.MUTED + '"/></marker>' +
+          [["sdiamond", C.MUTED + '"'], ["sodiamond", '#FFFFFF" stroke="' + C.MUTED + '"']].map(([id, f]) => '<marker id="' + id + '" markerWidth="14" markerHeight="8" refX="1" refY="4" orient="auto"><polygon points="1 4, 7 1, 13 4, 7 7" fill="' + f + '/></marker>').join("") : "") + "</defs>",
       '<rect width="100%" height="100%" fill="' + C.WHITE + '"/>'];
     const T = (x, y, t, fill, size, extra = "") => '<text x="' + f2(x) + '" y="' + f2(y) + '" fill="' + fill + '" font-size="' + size + '" font-family="' + F + '" ' + extra + ">" + esc(t) + "</text>";
     const dia = this.rich ? DIAMOND.rich : DIAMOND.plain;
@@ -58,7 +61,7 @@ export class D {
         const n = op.lines.length; op.lines.forEach((l, i) => o.push(T(x + w / 2, y + h / 2 + (i - (n - 1) / 2) * op.size * 1.25 + op.size * 0.35, l, C.INK, op.size, (op.bold === false ? "" : 'font-weight="700" ') + 'text-anchor="middle"')));
       } else if (op.k === "line") {
         const p = op.conn ? connPoints(op.conn.S, op.conn.E, op.conn.orient, op.conn.type, 12, op.conn.adj) : op.pts, d = "M " + p.map(q => q.map(f2).join(",")).join(" L ");
-        o.push('<path d="' + d + '" fill="none" stroke="' + op.color + '" stroke-width="' + op.width + '"' + (op.dash ? ' stroke-dasharray="5,4"' : "") + (op.arrow ? ' marker-end="url(#' + (op.head && op.head !== "tri" ? op.head : "a" + op.color.slice(1)) + ')"' : "") + "/>");
+        o.push('<path d="' + d + '" fill="none" stroke="' + op.color + '" stroke-width="' + op.width + '"' + (op.dash ? ' stroke-dasharray="5,4"' : "") + (op.tail ? ' marker-start="url(#s' + (op.tail !== "tri" ? op.tail : op.color.slice(1)) + ')"' : "") + (op.arrow ? ' marker-end="url(#' + (op.head && op.head !== "tri" ? op.head : "a" + op.color.slice(1)) + ')"' : "") + "/>");
       } else if (op.k === "label") {
         const ww = (op.w || tw(op.t, op.size)) + 8, lx = { middle: op.x - ww / 2, start: op.x - 4, end: op.x - ww + 4 }[op.anchor];
         if (op.mask) o.push('<rect x="' + f2(lx) + '" y="' + f2(op.y - op.size) + '" width="' + f2(ww) + '" height="' + f2(op.size * 1.35) + '" fill="' + C.WHITE + '"/>');

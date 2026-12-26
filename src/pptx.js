@@ -39,7 +39,9 @@ export class Slide {
       this.body(paras || [], text) + "</p:sp>");
     return i;
   }
-  ln(line, lw, dash, arrow) { return '<a:ln w="' + E(lw) + '"><a:solidFill><a:srgbClr val="' + hex(line) + '"/></a:solidFill>' + (dash ? '<a:prstDash val="dash"/>' : "") + (arrow ? '<a:tailEnd type="' + (/diamond/.test(arrow) ? "diamond" : "triangle") + '" w="med" len="med"/>' : "") + "</a:ln>"; }
+  // tail: 시작 끝의 모양(양쪽 화살표). DrawingML 은 headEnd(시작) · tailEnd(끝) 차례로 적어야 한다
+  ln(line, lw, dash, arrow, tail) { const end = (n, k) => k ? '<a:' + n + ' type="' + (/diamond/.test(k) ? "diamond" : "triangle") + '" w="med" len="med"/>' : "";
+    return '<a:ln w="' + E(lw) + '"><a:solidFill><a:srgbClr val="' + hex(line) + '"/></a:solidFill>' + (dash ? '<a:prstDash val="dash"/>' : "") + end("headEnd", tail) + end("tailEnd", arrow) + "</a:ln>"; }
   group(name, fn, b) {
     // 묶음(grpSp): 안의 도형을 함께 옮긴다. 연결선은 묶음 안 도형에도 붙는다
     const at = this.sp.length; fn(); const inner = this.sp.splice(at), i = this.nid();
@@ -50,12 +52,12 @@ export class Slide {
     const i = this.nid(), rid = "rIdCombo" + i; this.media.push({ rid, png });
     this.sp.push('<p:pic><p:nvPicPr><p:cNvPr id="' + i + '" name="Picture ' + i + '"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="' + E(x0) + '" y="' + E(y0) + '"/><a:ext cx="' + E(w) + '" cy="' + E(h) + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>');
   }
-  freeform({ pts, line, lw, dash, arrow, fill }) {
+  freeform({ pts, line, lw, dash, arrow, tail, fill }) {
     const i = this.nid(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(1, Math.max(...xs) - x0), h = Math.max(1, Math.max(...ys) - y0);
     const path = pts.map((p, k) => (k ? "<a:lnTo>" : "<a:moveTo>") + '<a:pt x="' + E(p[0] - x0) + '" y="' + E(p[1] - y0) + '"/>' + (k ? "</a:lnTo>" : "</a:moveTo>")).join("");
-    this.sp.push('<p:sp><p:nvSpPr><p:cNvPr id="' + i + '" name="Line ' + i + '"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="' + E(x0) + '" y="' + E(y0) + '"/><a:ext cx="' + E(w) + '" cy="' + E(h) + '"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="' + E(w) + '" h="' + E(h) + '"' + (fill ? "" : ' fill="none"') + ">" + path + (fill ? "<a:close/>" : "") + "</a:path></a:pathLst></a:custGeom>" + (fill ? '<a:solidFill><a:srgbClr val="' + hex(fill) + '"/></a:solidFill><a:ln><a:noFill/></a:ln>' : "<a:noFill/>" + this.ln(line, lw, dash, arrow)) + "</p:spPr></p:sp>");
+    this.sp.push('<p:sp><p:nvSpPr><p:cNvPr id="' + i + '" name="Line ' + i + '"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="' + E(x0) + '" y="' + E(y0) + '"/><a:ext cx="' + E(w) + '" cy="' + E(h) + '"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="' + E(w) + '" h="' + E(h) + '"' + (fill ? "" : ' fill="none"') + ">" + path + (fill ? "<a:close/>" : "") + "</a:path></a:pathLst></a:custGeom>" + (fill ? '<a:solidFill><a:srgbClr val="' + hex(fill) + '"/></a:solidFill><a:ln><a:noFill/></a:ln>' : "<a:noFill/>" + this.ln(line, lw, dash, arrow, tail)) + "</p:spPr></p:sp>");
   }
-  connector({ a, b, sa, sb, S, E: En, orient, type, adj, line, lw, dash, arrow }) {
+  connector({ a, b, sa, sb, S, E: En, orient, type, adj, line, lw, dash, arrow, tail }) {
     // vertical bent/curved connectors = horizontal preset rotated 90deg; flips chosen so path start/end land on S/E
     const i = this.nid(), dx = En[0] - S[0], dy = En[1] - S[1], cx = (S[0] + En[0]) / 2, cy = (S[1] + En[1]) / 2;
     let rot = 0, fH, fV, w, h;
@@ -64,7 +66,7 @@ export class Slide {
     const prst = { straight: "straightConnector1", elbow: "bentConnector2", bent: "bentConnector3", curved: "curvedConnector3" }[type];
     const av = type === "bent" && adj != null && Math.abs(adj - 0.5) > 0.001 ? '<a:gd name="adj1" fmla="val ' + Math.round(adj * 100000) + '"/>' : "";
     const st = a != null && this.map[a] != null ? '<a:stCxn id="' + this.map[a] + '" idx="' + sa + '"/>' : "", en = b != null && this.map[b] != null ? '<a:endCxn id="' + this.map[b] + '" idx="' + sb + '"/>' : "";
-    this.sp.push('<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="' + i + '" name="Connector ' + i + '"/><p:cNvCxnSpPr>' + st + en + '</p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm' + (rot ? ' rot="' + rot + '"' : "") + (fH ? ' flipH="1"' : "") + (fV ? ' flipV="1"' : "") + '><a:off x="' + E(cx - w / 2) + '" y="' + E(cy - h / 2) + '"/><a:ext cx="' + E(w) + '" cy="' + E(h) + '"/></a:xfrm><a:prstGeom prst="' + prst + '"><a:avLst>' + av + '</a:avLst></a:prstGeom><a:noFill/>' + this.ln(line, lw, dash, arrow) + "</p:spPr></p:cxnSp>");
+    this.sp.push('<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="' + i + '" name="Connector ' + i + '"/><p:cNvCxnSpPr>' + st + en + '</p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm' + (rot ? ' rot="' + rot + '"' : "") + (fH ? ' flipH="1"' : "") + (fV ? ' flipV="1"' : "") + '><a:off x="' + E(cx - w / 2) + '" y="' + E(cy - h / 2) + '"/><a:ext cx="' + E(w) + '" cy="' + E(h) + '"/></a:xfrm><a:prstGeom prst="' + prst + '"><a:avLst>' + av + '</a:avLst></a:prstGeom><a:noFill/>' + this.ln(line, lw, dash, arrow, tail) + "</p:spPr></p:cxnSp>");
   }
   xml() { return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ' + NS + '><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>' + this.sp.join("") + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>'; }
 }
@@ -87,7 +89,9 @@ export function drawDiagram(s, d, ox, oy, sc, tw) {
     }, [X(x0), Y(y0), L(x1 - x0), L(y1 - y0)]);
   });
   for (const op of d.ops) {
-    if (op.k === "zone") { const [f, st] = zoneCol(op.tone); back.push(() => s.shape({ id: op.id, name: "Zone", geom: "roundRect", adj: 0.03, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: f, line: st, lw: L(1) })); }
+    if (op.k === "zone") { const [f, st] = zoneCol(op.tone); const own = { x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h) }, draw = () => s.shape({ id: op.sites ? null : op.id, name: "Zone", geom: "roundRect", adj: 0.03, ...own, fill: f, line: st, lw: L(1) });
+      // 변의 가운데가 아닌 자리에 선이 붙은 구역(PlantUML 배치): 상자와 같이 연결점을 더한 밑받침을 두고 묶는다
+      back.push(op.sites ? () => s.group("Zone", () => { s.shape({ id: op.id, name: "Anchor Zone", geom: "rect", ...own, sites: op.sites }); draw(); }, Object.values(own)) : draw); }
     else if (op.k === "frame") {
       back.push(() => s.shape({ name: "Frame", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), line: "#7F899C", lw: L(1) }));
       fronts.push(() => s.shape({ name: "Frame tab", geom: "rect", x0: X(op.x), y0: Y(op.y), w: L(op.tabW), h: L(18), fill: "#EBEDF1", paras: [{ t: op.tab, pt: PT(11), bold: true, color: C.INK }], text: { fit: false } }));
@@ -129,7 +133,7 @@ export function drawDiagram(s, d, ox, oy, sc, tw) {
     } else if (op.k === "bar") {
       boxes.push(() => s.shape({ name: "Note", geom: "roundRect", adj: 0.2, x0: X(op.x), y0: Y(op.y), w: L(op.w), h: L(op.h), fill: C.EXT_T, line: C.SOFT, lw: L(0.8), paras: [{ t: op.t, pt: PT(12), color: C.INK }] }));
     } else if (op.k === "line") {
-      const o = { line: op.color, lw: L(op.width), dash: op.dash, arrow: op.arrow ? (op.head || true) : false }, pts = op.pts.map(p => [X(p[0]), Y(p[1])]);
+      const o = { line: op.color, lw: L(op.width), dash: op.dash, arrow: op.arrow ? (op.head || true) : false, tail: op.tail }, pts = op.pts.map(p => [X(p[0]), Y(p[1])]);
       if (op.conn) conns.push(() => s.connector({ ...op.conn, S: [X(op.conn.S[0]), Y(op.conn.S[1])], E: [X(op.conn.E[0]), Y(op.conn.E[1])], ...o }));
       else if (pts.length === 2) lines.push(() => s.connector({ S: pts[0], E: pts[1], orient: "h", type: "straight", ...o }));
       else lines.push(() => s.freeform({ pts, ...o }));

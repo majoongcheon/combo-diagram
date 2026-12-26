@@ -121,8 +121,8 @@ See [src/guide.md](src/guide.md) (the same text the `diagram_guide` tool returns
 
 | Diagram | Detected when | Main lines |
 |---|---|---|
-| Sequence | `participant`, or a frame word such as `alt` / `opt` / `loop` | `A -> B : 1. text`, `A --> B` (reply), `alt / else / end` (also `opt`, `loop`, `par`, `group`, `critical`, `break`; the frame shows that word), `note over A, B : text` |
-| Use case, architecture | otherwise | `actor`, `usecase`, `rectangle`, `database`, `rectangle "zone" as Z { … }` (also `package`, `folder`, `frame`, `cloud`, `storage`, `card`, `artifact`, `file`, `stack`, `hexagon`, `process`, `action`, `node`, `component`, `database`; zones can be nested, and `A --> Z` ends on the zone border), `A ..> B : <<include>>`, `left to right direction` |
+| Sequence | `participant`, or a frame word such as `alt` / `opt` / `loop` | `A -> B : 1. text`, `A --> B` (reply), `A <-> B` (both ways), `alt / else / end` (also `opt`, `loop`, `par`, `group`, `critical`, `break`; the frame shows that word; an empty frame is drawn at the first participant, and a frame needs at least one participant), `note over A, B : text` |
+| Use case, architecture | otherwise | `actor`, `usecase`, `rectangle`, `database`, `rectangle "zone" as Z { … }` (also `package`, `folder`, `frame`, `cloud`, `storage`, `card`, `artifact`, `file`, `stack`, `hexagon`, `process`, `action`, `node`, `component`, `database`; zones can be nested, and `A --> Z` ends on the zone border), `A ..> B : <<include>>`, `A <--> B` (both ends), `left to right direction` |
 | Decision flow | `:text;` or `if (…)` | `:step;`, `if (question ?) then (no) … endif`, `:text; <<#EEEEEE>>` |
 
 ## Fonts
@@ -195,7 +195,7 @@ A placeholder with no size on the slide takes the size from its layout, then fro
 - Select the outer group to move the whole diagram or change the font and text size at once.
 - To move a box, **ungroup once** first. Then a dragged box takes its texts and glued lines along. If you drag inside the outer group without ungrouping, only a single shape moves.
 - Text in the middle of a line and zone names are separate texts, so they do not follow.
-- **SVG input, a box with several lines on one side**: it is a group of an invisible base (`Anchor …`, a shape with extra connection points) and the visible box. Lines are glued to the base, so move the group. Dragging only the box inside the group leaves it apart from its lines (`Ctrl+Z`).
+- **SVG input, a box with several lines on one side**: it is a group of an invisible base (`Anchor …`, a shape with extra connection points) and the visible box. Lines are glued to the base, so move the group. Dragging only the box inside the group leaves it apart from its lines (`Ctrl+Z`). A zone with a line glued to it is the same kind of group in the PlantUML layout.
 - **Pie charts** (SVG input): slices are PowerPoint pie shapes, so you can drag their angles. The percentage texts are separate and are edited by hand.
 
 ## PlantUML layout and SVG input
@@ -220,7 +220,7 @@ So each does the part it is good at: **PlantUML lays out, combo-diagram turns th
 ### What combo-diagram checks
 
 The same for .puml and SVG input:
-- low fill (< 0.55 of the slide area), small text (< 7 pt on the slide), text overflow (text wider than its box, measured from the font file), tag overlap, label overlap, label on a box, lines kept as free paths, ignored lines (unsupported syntax, or `end` / `else` without a frame), frames without `end`, zones without `}`, empty zones, zones in a sequence diagram, groups and arrows that are not drawn, glyphs missing in the font, `approximation`, `guessed`, `picture` (SVG input).
+- low fill (< 0.55 of the slide area), small text (< 7 pt on the slide), text overflow (text wider than its box, measured from the font file), tag overlap, label overlap, label on a box, lines kept as free paths, ignored lines (unsupported syntax, or `end` / `else` without a frame), frames without `end`, frames without any participant, zones without `}`, empty zones, zones in a sequence diagram, groups and arrows that are not drawn, glyphs missing in the font, `approximation`, `guessed`, `picture` (SVG input).
 - Not checked: whether arrows and content match your source, and whether word-based colors are right — open the PNG once and compare with the source.
 
 ### Design with PlantUML first (setting)
@@ -237,7 +237,7 @@ The same for .puml and SVG input:
 - Sequence diagrams keep the built-in layout (same look, tuned text spacing). Every other diagram goes to PlantUML, so any PlantUML syntax works (class, state, package, loops, swimlanes …).
 - PlantUML is found by `PLANTUML_JAR` → `PLANTUML_HOME/plantuml.jar` → `%LOCALAPPDATA%/Programs/PlantUML/plantuml.jar` → `/usr/share/plantuml/plantuml.jar`, `/usr/share/java/plantuml.jar` (Linux packages) → `/opt/homebrew` or `/usr/local` `opt/plantuml/libexec/plantuml.jar` (macOS Homebrew), then a `plantuml` command on PATH (old versions that exit non-zero on `-version`, such as Debian's 1.2020, are accepted).
 - Java is found by `JAVA` → `jre/` next to the jar → `JAVA_HOME` → `java` on PATH. Graphviz: `GRAPHVIZ_DOT` (Windows default path is tried).
-- If PlantUML is missing or reports an error, the built-in layout is used and the report says why (with the PlantUML error line). The first report line shows the version and which layout ran (`combo-diagram 0.9.1 · layout: plantuml`).
+- If PlantUML is missing or reports an error, the built-in layout is used and the report says why (with the PlantUML error line). The first report line shows the version and which layout ran (`combo-diagram 0.9.2 · layout: plantuml`).
 - The PlantUML SVG is kept as `<name>.plantuml.svg` next to the output. `title` becomes the slide title, not part of the picture. Colors given in the .puml (`#FBEAE5`, `<<#EEEEEE>>`) map to combo's styles.
 - Nothing is sent outside the PC (PlantUML runs locally; online servers are not used).
 
@@ -349,6 +349,7 @@ git clone -b python https://github.com/majoongcheon/combo-diagram.git ~/.claude/
 
 Every pull request runs `npm test` on Linux and Windows with Node 20 and 22 (`.github/workflows/test.yml`). macOS passed on GitHub's runners up to v0.9.1 and is not checked for each release after that (`.github/workflows/macos.yml` is run by hand). If something goes wrong on macOS, please open an issue.
 
+- **v0.9.2** (2026-12-26): 7 defects fixed. `package`, `folder`, `cloud` … `{ }` inside a zone are zones of their own instead of closing the outer one; `note over` a participant that was not declared draws it; zones in a sequence diagram and zones without `}` are reported by name; sequence frames without any participant are reported instead of giving a drawing with NaN, and empty frames are drawn; in the PlantUML layout and PlantUML SVG input, arrows to and from a zone keep their arrowhead, end on the zone border and are glued to it (an arrow whose label would be left behind keeps the PlantUML path and is not glued; the report says so); an arrow with heads at both ends (`A <--> B`) keeps both, where the built-in layout dropped the line and the PlantUML layout and SVG input kept one head. Each has a test that failed before the fix. `npm test` on Windows 11 Node 26 and in Linux containers with Node 20 and 22, each with the built-in layout, with PlantUML missing and with PlantUML; the six example SVGs are byte-identical to v0.9.1. PlantUML 1.2020 (Debian) writes no zone and arrow marks in its SVG, so zone borders and arrows to zones are not recognised there. A generated pptx was opened in PowerPoint: after moving boxes and saving, glued lines followed and arrowheads at both ends were kept.
 - **v0.9.1** (2026-12-26): 14 defects fixed: originals and same-name results are no longer overwritten, zones can be nested and arrows can end on a zone, sequence frames show their own word, and wrong input is reported instead of stopping or passing as OK. Each has a test that failed before the fix. `npm test` on Windows 11 Node 26 and in Linux containers with Node 20 and 22, each with the built-in layout, with PlantUML missing and with PlantUML; the six example SVGs are byte-identical to v0.9.0. A generated pptx was opened in PowerPoint and the drawings looked right.
 - **v0.9.0** SVG from other tools (2026-12-25): `npm test` on Windows 11 Node 26 and in a Linux container with Node 22. 38 sample SVGs from Graphviz, Mermaid (10.9, 11.17, 13.0), draw.io and `abc:diagram` SVG; 25 PlantUML sources in the built-in layout are identical to v0.8.0 and 14 of 16 SVG inputs are identical (the other 2 differ only in drawing order). Opened in PowerPoint: boxes move with their lines, also after ungrouping once, lines can be re-attached to the added connection points, and pie angles can be edited.
 - **v0.9.0** compartment boxes and sequence diagrams (2026-12-25): in SVG / PlantUML-layout input, boxes with rows (class, ERD, state, object) are now colored in the title compartment only, and lifelines of `abc:diagram` sequence diagrams get a name box at the bottom too. Of 59 sample inputs, 14 (those two kinds) render differently from before.

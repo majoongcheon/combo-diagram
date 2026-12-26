@@ -398,12 +398,11 @@ function draw(M, tw, rich, opt, from) {
     let pts = e.pts.map(p => [p[0] + ox, p[1] + oy]), a = by[e.a] && e.a, b = by[e.b] && e.b, head = e.head || null, tail = e.tail || null, qty = e.qty && (e.qty[0] || e.qty[1]) ? [...e.qty] : [null, null];
     if (!head && tail) { pts = pts.reverse(); [a, b, head, tail] = [b, a, tail, null]; qty.reverse(); }
     for (const t of T) if (t.e === e && QTY.test(t.t)) { const p = [t.x0 + t.w / 2 + ox, t.y - t.size * 0.35 + oy], k = dist(p, pts[0]) <= dist(p, pts[pts.length - 1]) ? 0 : 1; if (!qty[k] && boxes[k ? b : a] && dist(p, k ? pts[pts.length - 1] : pts[0]) < 45) { qty[k] = t.t; t.skip = true; } }
-    if (/^o/.test(head || "")) note.add("hollow arrowheads (inheritance · aggregation) are drawn filled in PowerPoint");
-    lines.push({ a, b, pts, head, dash: !!e.dash, col: /^#[0-9a-f]{6}/.test(e.col || "") ? e.col : null, qty, known: !e.line, both: !!tail });
+    if (/^o/.test(head || "") || /^o/.test(tail || "")) note.add("hollow arrowheads (inheritance · aggregation) are drawn filled in PowerPoint");
+    lines.push({ a, b, pts, head, tail, dash: !!e.dash, col: /^#[0-9a-f]{6}/.test(e.col || "") ? e.col : null, qty, known: !e.line });
   }
   // 거의 모든 선이 같은 색이면 그 도구의 기본색이다
   const lc = {}; for (const l of lines) lc[l.col] = (lc[l.col] || 0) + 1; for (const l of lines) if (l.col && lc[l.col] >= lines.length * 0.6) l.col = null;
-  if (lines.some(l => l.both)) note.add("lines with arrowheads at both ends keep only the one at the end");
   for (const t of T) if (!t.skip) labels.push({ t: t.t, x: t.x0 + ox, y: t.y + oy, size: Math.max(8, t.size), w: t.w, cx: t.x0 + ox + t.w / 2, link: !!t.link });
   const zones = M.zones.map(z => ({ x: z.x, y: z.y, w: z.w, h: z.h, label: z.label }));
   return finish({ d, boxes, kinds, zones, lines, labels, note, tw, rich, opt: { ...opt, ports: true }, W, H, type: from });

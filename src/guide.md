@@ -8,7 +8,8 @@ Sequence (any "participant", or a frame word such as alt/opt/loop):
   A --> C : order id             (-- = reply, dashed)
   A -[#C2410C]> B : key call     (orange accent arrow; #2e5aa8 = blue)
   A -> A : self call
-  alt approved / else rejected / end ; opt ... end ; also loop, par, group, critical, break (the frame shows that word)
+  A <-> B : both ways            (<--> = dashed)
+  alt approved / else rejected / end ; opt ... end ; also loop, par, group, critical, break (the frame shows that word; a frame needs at least one participant)
   note over A, B : text      (a name not declared before becomes a participant)
   zones ({ }) are not drawn here: the report names them, what is in them is drawn
 
@@ -22,8 +23,8 @@ Use case / architecture (no participant, no ":text;" lines):
   usecase "UC1 Search" as U1
   rectangle "Order API" as API #FBEAE5
   database "Orders DB" as DB
-  rectangle "Cloud" as Z { ...nodes... }   (group / zone, also package / folder / frame / cloud / storage / card / node / component / database { }; zones can be nested; an empty zone is not drawn; S --> Z ends on the zone border, but not from a box inside Z)
-  S --> U1 : label ;  U3 ..> U2 : <<include>>   (.. = dashed)
+  rectangle "Cloud" as Z { ...nodes... }   (group / zone, also package / folder / frame / cloud / storage / card / artifact / file / stack / hexagon / process / action / node / component / database { }; zones can be nested; an empty zone is not drawn; S --> Z ends on the zone border, but not from a box inside Z)
+  S --> U1 : label ;  U3 ..> U2 : <<include>>   (.. = dashed) ;  A <--> B   (arrowheads at both ends)
 
 Decision flow (":text;" or "if (...)"):
   :New build ready;               (first action = rounded start)
